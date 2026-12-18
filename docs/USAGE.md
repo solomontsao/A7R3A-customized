@@ -10,7 +10,7 @@
    /usr/bin/python3 -u r3a_rpc_bridge.py
    ```
    看到 `BRIDGE_READY`。
-4. 打开 `A7R3A 拓展菜单注入器.app`，VM 地址 `10.211.55.5` / 端口 `9999`。
+4. 打开 `A7R3A Expanded Menu.app`，VM 地址 `10.211.55.5` / 端口 `9999`。
 5. 「检测 VM」→ `im.elf PID = 155`；「一键注入拓展菜单」。
 6. 首次 macOS 会询问「允许 A7R3AInjector 查找本地网络中的设备？」→ 必须点**允许**。
 7. 相机上 **MENU → 第7类 → 拓展菜单**。

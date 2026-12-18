@@ -19,7 +19,7 @@ cd /tmp/vmbridge
 
 ## 使用
 
-1. 打开「A7R3A 拓展菜单注入器.app」。
+1. 打开「A7R3A Expanded Menu.app」。
 2. VM 地址默认 `10.211.55.5:9999`；点击「检测 VM」→ `im.elf PID = 155`。
 3. 点击「一键注入拓展菜单」（检测到相机会自动注入）。
 4. App 自动完成：
@@ -43,7 +43,7 @@ cd /tmp/vmbridge
 ## 注意
 
 - App 为 ad-hoc 签名（未做 Apple 公证）。首次打开若被 Gatekeeper 拦，请右键→打开，或：
-  `xattr -dr com.apple.quarantine "/Applications/A7R3A 拓展菜单注入器.app"`。
+  `xattr -dr com.apple.quarantine "/Applications/A7R3A Expanded Menu.app"`。
 - 仅支持 A7R3A fw 1.00；其他机型/固件请不要注入。
 - 校色、LUT、BULB14、STAPLE、遮罩等只存在当前 RAM 会话。
 - 更多技术来源、真机验收记录和限制：见项目 GitHub 仓库 `solomontsao/A7R3A-customized`。

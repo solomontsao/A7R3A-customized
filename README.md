@@ -67,7 +67,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 
 ### 使用 App
 
-1. 打开 **`A7R3A 拓展菜单注入器.app`**。
+1. 打开 **`A7R3A Expanded Menu.app`**。
 2. 点「检测 VM」→ 看到 `im.elf PID = 155` 即连接成功。
 3. 点 **「一键注入拓展菜单」**（检测到相机会自动注入）。
    App 自动依次：
@@ -175,7 +175,7 @@ tests/evidence/            验收日志 gzip
 | `dist/addon_lut.so` | 1,796,464 B | `e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937` |
 | `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 155,189,892 B | `e37a265c84ca03ec7616f5211c5eeae19e266f4efcefe18c60996142c0e438e3` |
+| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,515 B | `4540c2c45627a58dbbaa0360645f93421bcf348858f6f34332323481a28c224f` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 
