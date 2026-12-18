@@ -1374,9 +1374,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
         format_scan_strings(cnt);
     }
     if (node == NODE_LUT_PACK) {
-        int n = a7r3_lut_pack_count();
+        int n;
+
+        /* LUT SD scan is deferred at install (92c3c58), so a fresh inject has
+         * an empty catalog.  Auto-scan on opening SD LUT pack, exactly like
+         * NODE_LUT_SEL below; the explicit scan row remains for re-scans. */
+        if (a7r3_lut_count() <= 1) {
+            int cnt = a7r3_lut_rescan_sd_sync();
+            format_lut_scan_strings(cnt);
+        }
+        if (a7r3_lut_get_pack() >= a7r3_lut_pack_count())
+            a7r3_lut_set_pack(0);
+        n = a7r3_lut_pack_count();
         if (NODE_LUT_PACK->count != n)
             NODE_LUT_PACK->count = n;
+        if (NODE_LUT_SEL->count != a7r3_lut_count())
+            NODE_LUT_SEL->count = a7r3_lut_count();
     }
     if (node == NODE_LUT_SEL) {
         if (a7r3_lut_count() <= 1) {

@@ -33,7 +33,11 @@
    - 增加 `SDK_DUAL_PARSE/GATE1/ROUTE`（entry 1Hz）与 `SDK_DUAL_MODE`；
    - route-mismatch 时记录并 takeover（恢复旧 A7R3A 代码的兼容行为）。
 
-6. **`host/gen_dual_hud_payload.py`**
+6. **`1af53d3` v2.1 SD LUT 包自动扫描**
+   - `tab7_popup_open_hook` 的 `NODE_LUT_PACK` 分支：若 `a7r3_lut_count() <= 1`，先 `a7r3_lut_rescan_sd_sync()` + `format_lut_scan_strings()`，再同步包数量与 LUT 风格节点数量。
+   - `a7r3_lut.c` 的 `!found` 失败路径：`g_pack_sel` 超范围时归 0，避免残留索引。
+
+7. **`host/gen_dual_hud_payload.py`**
    - 默认输出改为 `local/modules/a7r3_dual_hud_payload.local.h`；
    - `--header` 改为输出 raw fallback 数组（避免与 runtime `g_dual_level_rec` 重定义冲突）。
 

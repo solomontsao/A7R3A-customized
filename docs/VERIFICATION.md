@@ -2,10 +2,20 @@
 
 测试日期：2026-12-18（Asia/Shanghai）  
 设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
-最终运行时：`dist/addon_lut.so`（sha256 `e1ddca64…b937`，1,796,464 B）  
+最终运行时：`dist/addon_lut.so`（v2.1，sha256 `f20c2c2f…cedd1`，1,796,456 B）  
 内核模块：`dist/a7r3_fl4_r3a.ko`（5/5 hooks；`SDK_LUT_READY=0x10000`、`SDK_BULB14_READY=0x10000`、`SDK_STAPLE_READY=0x10000`）。
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 0. v2.1：SD 卡 LUT 包打不开修复（2026-12-18 23:25）
+
+- 问题：v2.0 为了修 LUT 扫描卡死把 SD 扫描延迟；干净注入后 `g_num_looks=0`、`g_pack_num=0`，`a7r3_lut_pack_count()=1`。点 第7类→第3页→「SD 卡 LUT 包」只把 `NODE_LUT_PACK->count` 设为 1，没有自动扫描；而「LUT 风格」有空列表自动扫描。于是第一次点「SD 卡 LUT 包」打不开/只有空的“全部”。
+- 修复：
+  - `NODE_LUT_PACK` popup hook：`if (a7r3_lut_count() <= 1) a7r3_lut_rescan_sd_sync(); format_lut_scan_strings();`，随后再同步 `NODE_LUT_PACK->count` 与 `NODE_LUT_SEL->count`。
+  - `try_load_bundle_internal()` 的 `!found` 分支把 `g_pack_sel` 归 0（防止失败扫描后残留包索引）。
+- 实机验收：全新注入后（`SDK_LUT_READY=0x10000`，无 `SDK_LUT_LOADED`）**第一次**直接点第7类→第3页→「SD 卡 LUT 包」，未先点刷新/风格：日志自动出现 `SDK_LUT_DRIVES=0x3` → 6 个 `SDK_LUT_PACK=` → `SDK_LUT_LOADED=0x3ce24b9a` → `SDK_LUT_PACKNUM=0x6`，0 fault；用户确认列表能打开、选择正常。
+- 证据：`tests/evidence/addon-lut-pack-fix.log.gz`。
+- 备注：本次日志没有 `SDK_LUT_PACKSEL` 非 0 行（用户只确认了打开/选择），所以不声称本轮有包切换的日志行；包选择 setter 未改，v2.0 已实测过（`SDK_TAB7_SET=0x7f150004` → `SDK_LUT_PACKSEL=0x4`）。
 
 ## 1. 最终 clean-boot / App 注入链
 

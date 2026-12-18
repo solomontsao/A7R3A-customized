@@ -1,10 +1,11 @@
-# A7R3A-customized · V1.80 DisplayCal
+# A7R3A-customized · V1.80 DisplayCal · macOS App v2.1
 
 Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 + 屏幕校色 + 水平仪/直方图同显 + macOS 注入 App。
 
 - 适用固件：**fw 1.00 / build `37161_01.2021032401`**；其他机型/固件不要使用。
 - **纯 RAM**：不写 Flash / Backup / NVRAM；断电或拔电池即恢复。
 - 版本：`V1.80 DisplayCal`（在 2026-12-18 的 A7R3A 集成修订；菜单内版本行仍是上游的 `V1.80`）。
+- macOS App：**v2.1**（2026-12-18，修复「SD 卡 LUT 包」打不开；旧 v2.0 release 保留为历史）。
 - 基于 [1219864497a-tech/A7R3A-expanded-menu](https://github.com/1219864497a-tech/A7R3A-expanded-menu) V1.80（commit `f026721`）。
 - 旧 MD3 研究已归档到 [`legacy-md3/`](legacy-md3/)，不要再用旧 `build/demo_a7r3a_final_sfx.so` 作为本版安装包。
 
@@ -16,7 +17,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 |---|---|---|
 | **屏幕校色** | ✅ 已验证 | 第 3 页 → 屏幕校色（2 页）：6 预置配方 + 5 参数（色温/色调/饱和度/对比度/伽马，-30..+30）。VPH CCM A + 3×33 1D LUT；LCD↔EVF 自动重施；关闭/恢复默认回 stock |
 | **水平仪 + 直方图同显（双显）** | ✅ 已验证 | 第 1 页第 2 行开启；退出菜单按 DISP 切到电子水平仪档，同时显示水平仪和直方图。修了 A7R3A 直方图 WID（`0xd9d2f364`）+ 2380B 双显载荷 |
-| **SD 卡 LUT** | ✅ 已验证 | 第 3 页 → 刷新 SD 卡 LUT 包；6 包 / 60 looks 加载、Kodak 生效、关闭恢复、重复刷新通过 |
+| **SD 卡 LUT** | ✅ 已验证 | 第 3 页 → **SD 卡 LUT 包**（v2.1：空列表时打开即自动扫描）；6 包 / 60 looks 加载、Kodak 生效、关闭恢复、重复刷新通过 |
 | **快门音效 SFX** | ⚠ 内置通过 | 安装成功、内置测试音试听有声；SD WAV 扫描本次为 0，SD WAV 未复测 |
 | **画幅遮罩** | ⚠ 4:3 通过 | 第 2 页第 6 行 → 4:3 / 1:1 / 2.35:1 与 3 种样式；4:3 用户确认，其余未逐项确认 |
 | **B门 14-bit RAW** | ⚠ 开关通过 | 第 1 页第 6 行开关/状态通过；未解码验证 14-bit RAW 文件 |
@@ -33,16 +34,17 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 - **LUT 刷新卡死**：`acquire_drive()` 在 `get_drv` 成功后提前 return 漏解锁，第一次 `B:\LUT` 泄漏设备锁，第二次 `B:\ZVC` 死锁。已改为按 mount mask 扫描并所有路径 unlock；启动扫描延迟。
 - **SFX / 画幅遮罩缺失偏移**：补齐 ObjSystemSound 6 个 vtable offset、画幅遮罩 8 个 grid offset 及 setSize Thumb 位；恢复第 2 页遮罩二级菜单。
 - **双显未生效**：上游使用了 A7R3 的 `WID_HISTOGRAM=0xc96d8ddc`；A7R3A 实测是 `0xd9d2f364`，且缺少 runtime dual-HUD payload。已改 ID、内嵌 2380B fallback、启动时上传 runtime payload，并增加 `SDK_DUAL_*` 遥测。
+- **SD 卡 LUT 包打不开（v2.1）**：延迟 SD 扫描后刚注入时 `g_pack_num=0`、`a7r3_lut_pack_count()=1`；打开包列表只显示空“全部”。v2.1 打开「SD 卡 LUT 包」时若列表为空会自动执行 `a7r3_lut_rescan_sd_sync()`，再刷新节点数量；扫描失败时包索引也归零。
 
 ---
 
-## 2. 下载与安装（macOS App）
+## 2. 下载与安装（macOS App v2.1）
 
 ### 推荐：GitHub Release
 
-到 [Releases · V1.80-DisplayCal](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal) 下载：
+到 [Releases · V1.80-DisplayCal-v2.1](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.1) 下载（v2.0 旧 release 保留在 [V1.80-DisplayCal](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal)）：
 
-- **`A7R3A-ExpandedMenu-macOS-v2.0.zip`** — macOS App（含 VM-Bridge、README、GPL 许可；约 142MB）
+- **`A7R3A-ExpandedMenu-macOS-v2.1.zip`** — macOS App v2.1（含 VM-Bridge、README、GPL 许可；约 142MB）
 - `addon_lut.so`、`a7r3_fl4_r3a.ko`、`dual_hud_payload.bin`、`SHA256SUMS.txt` — 手动/高级用运行时文件
 - 源码在本仓库 [`expanded-menu/`](expanded-menu/)；[`macos-app/`](macos-app/) 是 App 的 Swift/Python 源码。
 
@@ -172,12 +174,14 @@ tests/evidence/            验收日志 gzip
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `dist/addon_lut.so` | 1,796,464 B | `e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937` |
+| `dist/addon_lut.so` | 1,796,456 B | `f20c2c2f31501c0c87db74647f267fac3ffd3290d3800e7e7ac538605a3cedd1` |
 | `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,854 B | `4981267820b3d4e84d828aa5acd2da044f8c7afb81f76ef0db1d0da3852070db` |
+| `A7R3A-ExpandedMenu-macOS-v2.1.zip` | 142,132,082 B | `54d293a68256e332a94bcbb9a91e420707bf689a19daf3adb961fc1cba0d1e84` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
+
+> v2.0 的旧 release：<https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal>。
 
 ## 8. 技术来源
 

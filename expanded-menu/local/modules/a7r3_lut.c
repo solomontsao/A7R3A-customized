@@ -1148,8 +1148,13 @@ static int try_load_bundle_internal(int prefer_sd)
         }
     }
 
-    if (!found)
+    if (!found) {
+        /* The drive loop reset g_pack_num; keep selection in range after a
+         * failed scan instead of leaving a stale pack index (e.g. 4 vs count 1). */
+        if (g_pack_sel > g_pack_num)
+            g_pack_sel = 0;
         return 0;
+    }
 
     new_cnt = (int)g_merge_count;
     refresh_mono_flags(new_cnt);

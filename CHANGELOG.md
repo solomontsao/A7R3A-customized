@@ -1,5 +1,16 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.1 — 2026-12-18
+
+### Fixed
+- **「SD 卡 LUT 包」点击无反应/打不开**：延迟 SD 扫描后，刚注入时 `g_pack_num=0`，`NODE_LUT_PACK` 只把 count 设为 1 而没有自动扫描；现在打开「SD 卡 LUT 包」时若 `a7r3_lut_count() <= 1` 会先自动 `a7r3_lut_rescan_sd_sync()`，再显示 包列表。
+- 扫描失败路径把 `g_pack_sel` 归 0，避免残留包索引。
+- v2.1 日志确认：直接点「SD 卡 LUT 包」即自动加载 6 包/60 looks（`SDK_LUT_LOADED=0x3ce24b9a`、`SDK_LUT_PACKNUM=0x6`、0 fault）；用户确认列表/选择正常。
+
+### Changed
+- macOS App 版本 `2.0 → 2.1`（build `2 → 3`）；安装包改为 `A7R3A-ExpandedMenu-macOS-v2.1.zip`；新 tag `V1.80-DisplayCal-v2.1`，v2.0 release 保留。
+- 最终 `addon_lut.so` 更新为 `f20c2c2f…cedd1`（1,796,456 B）；`a7r3_fl4_r3a.ko` / `dual_hud_payload.bin` 不变。
+
 ## V1.80 DisplayCal — 2026-12-18
 
 首个在 A7R3A 上完成 **屏幕校色 + 水平仪/直方图同显 + LUT + SFX + 画幅遮罩 + BULB14/STAPLE** 的拓展菜单完整版。

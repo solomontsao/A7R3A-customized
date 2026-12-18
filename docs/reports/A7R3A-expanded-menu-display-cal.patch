@@ -2349,7 +2349,7 @@ index 0000000..3fb9dac
 +#endif /* A7R3_GESTURE_H */
 \ No newline at end of file
 diff --git a/local/modules/a7r3_lut.c b/local/modules/a7r3_lut.c
-index 92b4362..d06b19f 100644
+index 92b4362..9c7950c 100644
 --- a/local/modules/a7r3_lut.c
 +++ b/local/modules/a7r3_lut.c
 @@ -862,7 +862,9 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
@@ -2399,7 +2399,7 @@ index 92b4362..d06b19f 100644
 +        a7r3_log_hex("SDK_LUT_SKIP_PM=", (unsigned long)(unsigned char)drive);
 +        a7r3_log_hex("SDK_LUT_UNLOCK=", ((unsigned long)(unsigned char)drive << 16) | ((unsigned long)mutex_id & 0xffffu));
 +        g_fsys_unlock_dev(mutex_id);
-+        return -1;
+         return -1;
 +    }
 +    {
 +        const char *dn = (const char *)drv + 0x954;
@@ -2414,7 +2414,7 @@ index 92b4362..d06b19f 100644
 +        a7r3_log_hex("SDK_LUT_SKIP_STATE_PTR=", (unsigned long)(unsigned char)drive);
 +        a7r3_log_hex("SDK_LUT_UNLOCK=", ((unsigned long)(unsigned char)drive << 16) | ((unsigned long)mutex_id & 0xffffu));
 +        g_fsys_unlock_dev(mutex_id);
-         return -1;
++        return -1;
 +    }
 +    state_ptr = *(const uint32_t *const *)((const uint8_t *)drv + 0x135c);
 +    if (!state_ptr || !a7r3_pm_readable(state_ptr, 4u) || ((*state_ptr) & 0x140u) != 0u) {
@@ -2463,7 +2463,22 @@ index 92b4362..d06b19f 100644
                  if (n > 0)
                      got += (unsigned)n;
              }
-@@ -1159,9 +1206,9 @@ int a7r3_lut_install(void)
+@@ -1101,8 +1148,13 @@ static int try_load_bundle_internal(int prefer_sd)
+         }
+     }
+ 
+-    if (!found)
++    if (!found) {
++        /* The drive loop reset g_pack_num; keep selection in range after a
++         * failed scan instead of leaving a stale pack index (e.g. 4 vs count 1). */
++        if (g_pack_sel > g_pack_num)
++            g_pack_sel = 0;
+         return 0;
++    }
+ 
+     new_cnt = (int)g_merge_count;
+     refresh_mono_flags(new_cnt);
+@@ -1159,9 +1211,9 @@ int a7r3_lut_install(void)
          g_tntfs_fread    = (lut_tntfs_fread_fn)(uintptr_t)(mc_base + MC_TNTFS_FREAD);
      }
  
@@ -2476,7 +2491,7 @@ index 92b4362..d06b19f 100644
      g_lut_installed = 1;
      a7r3_log_hex("SDK_LUT_READY=",
                   ((unsigned long)(g_kmod_ready ? 1u : 0u) << 16) |
-@@ -1200,8 +1247,10 @@ int a7r3_lut_is_ready(void)
+@@ -1200,8 +1252,10 @@ int a7r3_lut_is_ready(void)
          g_kmod_ready = 1;
          try_load_bundle_internal(0);
      }
@@ -2490,7 +2505,7 @@ index 92b4362..d06b19f 100644
  
  /* ---- pack view ----------------------------------------------------------
 diff --git a/local/modules/a7r3_native_tab7.c b/local/modules/a7r3_native_tab7.c
-index b0e2f66..b5684d8 100644
+index b0e2f66..9d35777 100644
 --- a/local/modules/a7r3_native_tab7.c
 +++ b/local/modules/a7r3_native_tab7.c
 @@ -11,6 +11,7 @@
@@ -2751,7 +2766,31 @@ index b0e2f66..b5684d8 100644
      case STR_SYN_VOL_LOW:     return "低";
      case STR_SYN_VOL_MID:     return "中";
      case STR_SYN_VOL_HIGH:    return "高";
-@@ -1249,7 +1393,7 @@ __attribute__((noinline))
+@@ -1230,9 +1374,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
+         format_scan_strings(cnt);
+     }
+     if (node == NODE_LUT_PACK) {
+-        int n = a7r3_lut_pack_count();
++        int n;
++
++        /* LUT SD scan is deferred at install (92c3c58), so a fresh inject has
++         * an empty catalog.  Auto-scan on opening SD LUT pack, exactly like
++         * NODE_LUT_SEL below; the explicit scan row remains for re-scans. */
++        if (a7r3_lut_count() <= 1) {
++            int cnt = a7r3_lut_rescan_sd_sync();
++            format_lut_scan_strings(cnt);
++        }
++        if (a7r3_lut_get_pack() >= a7r3_lut_pack_count())
++            a7r3_lut_set_pack(0);
++        n = a7r3_lut_pack_count();
+         if (NODE_LUT_PACK->count != n)
+             NODE_LUT_PACK->count = n;
++        if (NODE_LUT_SEL->count != a7r3_lut_count())
++            NODE_LUT_SEL->count = a7r3_lut_count();
+     }
+     if (node == NODE_LUT_SEL) {
+         if (a7r3_lut_count() <= 1) {
+@@ -1249,7 +1406,7 @@ __attribute__((noinline))
  static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
  {
      T7_MARK(0x36);
@@ -2760,7 +2799,7 @@ index b0e2f66..b5684d8 100644
          const char *utf8 = lookup_synthetic_utf8(res_id);
          /* A synthetic id must never reach the firmware as an id: its resource
           * table has no such entry, and indexing it with 0x7f01xxxx jumps into
-@@ -1345,6 +1489,11 @@ static int is_lutview_proc(int proc_id)
+@@ -1345,6 +1502,11 @@ static int is_lutview_proc(int proc_id)
      return proc_id >= PROC_ID_EXT_LUTVIEW_OPEN && proc_id <= PROC_ID_EXT_LUTVIEW_S1;
  }
  
@@ -2772,7 +2811,7 @@ index b0e2f66..b5684d8 100644
  static void do_reset_all(void);
  
  __attribute__((noinline))
-@@ -1443,6 +1592,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
+@@ -1443,6 +1605,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
          case PROC_ID_EXT_LUTVIEW_S1:
              *out_val = a7r3_lut_view_get_s1_exit() ? 0 : 1;
              return 1;
@@ -2803,7 +2842,7 @@ index b0e2f66..b5684d8 100644
          default:
              *out_val = 0;
              return 1;
-@@ -1556,6 +1729,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
+@@ -1556,6 +1742,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
          case PROC_ID_EXT_LUTVIEW_S1:
              a7r3_lut_view_set_s1_exit(val == 0 ? 1 : 0);
              return 1;
@@ -2831,7 +2870,7 @@ index b0e2f66..b5684d8 100644
          default:
              return 1;
          }
-@@ -1579,6 +1773,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
+@@ -1579,6 +1786,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -2843,7 +2882,7 @@ index b0e2f66..b5684d8 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout(mgr, proc_id);
-@@ -1599,6 +1798,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
+@@ -1599,6 +1811,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -2855,7 +2894,7 @@ index b0e2f66..b5684d8 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout_val(mgr, proc_id, val);
-@@ -1651,6 +1855,7 @@ static void do_reset_all(void)
+@@ -1651,6 +1868,7 @@ static void do_reset_all(void)
      a7r3_perf_fix_reset();
      a7r3_wifi5g_reset();
      a7r3_pb_wave_set_mode(0);
@@ -2863,7 +2902,7 @@ index b0e2f66..b5684d8 100644
      /* V1.50: UI 60 fps is the default state, so "restore all defaults" turns it
       * back on (perf_fix_reset() itself restores the module's stock state). */
      if (a7r3_perf_fix_is_ready())
-@@ -1679,6 +1884,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
+@@ -1679,6 +1897,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
              a7r3_lut_view_request_open_from_menu();
              a7r3_log_hex("SDK_TAB7_LVOPEN=", 1UL);
              return 1;

@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App）
+# A7R3A 拓展菜单注入器（macOS App v2.1）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -30,7 +30,7 @@ cd /tmp/vmbridge
    - 第 1 页：水平仪与直方图同显、画幅焦点/波形、UI 60fps、B门 14-bit RAW 等。
    - 第 2 页：快门音效、STAPLE、5GHz WiFi、遮罩、恢复默认、版本。
    - 第 3 页：LUT 参数/包/风格/刷新、屏幕校色。
-6. LUT 需要 SD 卡 `LUT/` 或 `ZVC/` 里的 `.bin` / `.zplook`；进第 3 页点「刷新 SD 卡 LUT 包」。
+6. LUT 需要 SD 卡 `LUT/` 或 `ZVC/` 里的 `.bin` / `.zplook`。刚注入后列表为空，直接点「SD 卡 LUT 包」会自动扫描并弹出包列表；也可先点「刷新 SD 卡 LUT 包」。
 7. 双显：第 1 页第 2 行开启后，退出菜单按 DISP 切到电子水平仪档，应同时出现水平仪+直方图。
 8. 屏幕校色：第 3 页 → 屏幕校色 → 「启用屏幕校色」；预设/参数在 2 页中。
 
