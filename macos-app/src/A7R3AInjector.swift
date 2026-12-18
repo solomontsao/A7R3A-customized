@@ -53,7 +53,7 @@ final class AppModel: ObservableObject {
         guard !busy else { return }
         busy = true
         if !quiet {
-            status = args == ["--inject"] ? "正在注入拓展菜单…" : "正在检测相机…"
+            status = args.contains("--inject") ? "正在注入拓展菜单…" : "正在检测相机…"
             append("运行: \(args.joined(separator: " "))")
         }
         DispatchQueue.global(qos: .userInitiated).async {

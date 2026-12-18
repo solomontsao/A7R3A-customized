@@ -15,6 +15,8 @@
 6. 首次 macOS 会询问「允许 A7R3AInjector 查找本地网络中的设备？」→ 必须点**允许**。
 7. 相机上 **MENU → 第7类 → 拓展菜单**。
 
+App 先读取相机 `/version.txt`，确认 build **`37161_01.2021032401`** 后才继续（固件不匹配直接停止，不加载 fl4、不注入）。
+
 App 自动执行：
 - 上传并 `insmod a7r3_fl4_r3a.ko`（如尚未加载）；
 - 上传 `dual_hud_payload.bin`；

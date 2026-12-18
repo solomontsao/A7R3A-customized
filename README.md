@@ -51,7 +51,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 
 ### 前置环境
 
-1. macOS 13+（当前 App 构建为 arm64）。
+1. macOS 15+（当前 App 构建为 arm64）。
 2. Parallels Desktop / UTM 的 Ubuntu VM，相机 USB 直通给 VM（VM 的 `lsusb` 应看到 `054c:0d99` 或 `054c:0336`）。
 3. VM 装依赖：
    ```bash
@@ -175,7 +175,7 @@ tests/evidence/            验收日志 gzip
 | `dist/addon_lut.so` | 1,796,464 B | `e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937` |
 | `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,515 B | `4540c2c45627a58dbbaa0360645f93421bcf348858f6f34332323481a28c224f` |
+| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,845 B | `80d9de2ce9c4087277e335eed066e5150e80c0e60d0e9e9625bcfc21a56e44b6` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 

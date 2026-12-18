@@ -5,7 +5,7 @@
 
 ## 前置条件
 
-- macOS 13 或更新，Apple Silicon（当前构建为 arm64）。
+- macOS 15 或更新，Apple Silicon（当前构建为 arm64）。
 - Parallels Desktop 或 UTM 的 Linux VM，相机 USB 直通给 Linux VM（`lsusb` 要看到 Sony `054c:0d99` 或 `054c:0336`）。
 - VM 里已安装 `python3-usb`、`python3-pycryptodome`。
 - 将 App 内 `Contents/Resources/VM-Bridge/` 目录拷入 VM（例如 `/tmp/vmbridge`）并运行：

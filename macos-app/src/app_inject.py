@@ -239,6 +239,17 @@ def inject(host, port):
         except Exception:
             pass
         time.sleep(2.5)
+        # Safety gate: verify the exact A7R3A fw1.00 build BEFORE touching the kernel module.
+        try:
+            fw_ver = rpc.sh("/bin/busybox cat /version.txt 2>/dev/null; echo; /bin/busybox cat /usr/version.txt 2>/dev/null", timeout=10)
+        except Exception as exc:
+            raise RuntimeError(f"无法读取相机 /version.txt；为避免误刷，停止注入: {exc}")
+        if "37161_01.2021032401" not in fw_ver:
+            raise RuntimeError(
+                "固件预检未通过：本构建仅支持 ILCE-7RM3A fw 1.00 build 37161_01.2021032401；"
+                f"当前 /version.txt = {fw_ver.strip()[:120]!r}。已停止，未加载 fl4 / 未注入菜单。"
+            )
+        emit("log", message="固件预检通过：37161_01.2021032401（ILCE-7RM3A fw 1.00）")
         ensure_fl4(rpc)
         upload_dual_hud_payload(rpc)
         try:

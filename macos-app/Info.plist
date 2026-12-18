@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>A7R3A 拓展菜单注入器</string>
+	<key>CFBundleExecutable</key>
+	<string>A7R3AInjector</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.solomontsao.a7r3a-expanded-menu-injector</string>
+	<key>CFBundleName</key>
+	<string>A7R3A 拓展菜单注入器</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.0</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>A7R3A 注入器需要连接同一台 Mac 上的 Linux 虚拟机（默认 10.211.55.5:9999）来转发相机 USB 桥接服务。</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
