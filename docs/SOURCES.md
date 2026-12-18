@@ -19,7 +19,7 @@
 ## 重要不包含项
 
 - 不包含 Sony 固件 bin/镜像。
-- 不包含从 Sony 固件提取的 `libc-2.11.2.so` / `libdl-2.11.2.so` / `libpthread-2.11.2.so` / `libObj.so` / `viewUnified2.so` 等；`expanded-menu/sysroot/` 仅有 README 说明。
+- 不包含从 Sony 固件提取的 `libc-2.11.2.so` / `libdl-2.11.2.so` / `libpthread-2.11.2.so` / `libObj.so` / `viewUnified2.so` 等；`expanded-menu/sysroot/` 仅有 README 与 compiler-rt 数学库说明。
 - 不包含 `A7C ScreenCal`（PolyForm Noncommercial）的任何代码或二进制；仅作为研究参考，未集成。
 - 不包含用户 SD 卡里的 LUT 素材（`.bin` / `.zplook`）；LUT 包由用户自行放入 SD 卡。`expanded-menu/lut/` 里是上游附带的示例清单/说明。
 

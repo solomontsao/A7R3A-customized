@@ -42,7 +42,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 
 到 [Releases · V1.80-DisplayCal](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal) 下载：
 
-- **`A7R3A-ExpandedMenu-macOS-v2.0.zip`** — macOS App（含 VM-Bridge、README、GPL 许可；约 148MB）
+- **`A7R3A-ExpandedMenu-macOS-v2.0.zip`** — macOS App（含 VM-Bridge、README、GPL 许可；约 142MB）
 - `addon_lut.so`、`a7r3_fl4_r3a.ko`、`dual_hud_payload.bin`、`SHA256SUMS.txt` — 手动/高级用运行时文件
 - 源码在本仓库 [`expanded-menu/`](expanded-menu/)；[`macos-app/`](macos-app/) 是 App 的 Swift/Python 源码。
 
@@ -175,7 +175,7 @@ tests/evidence/            验收日志 gzip
 | `dist/addon_lut.so` | 1,796,464 B | `e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937` |
 | `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,845 B | `80d9de2ce9c4087277e335eed066e5150e80c0e60d0e9e9625bcfc21a56e44b6` |
+| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 142,131,854 B | `4981267820b3d4e84d828aa5acd2da044f8c7afb81f76ef0db1d0da3852070db` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 

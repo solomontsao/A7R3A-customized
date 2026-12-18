@@ -11,7 +11,7 @@
 - `expanded-menu/local/`：本版改动模块与入口。
 - `expanded-menu/build/`（未入库）：历史构建的工作目录；本次最终 `.so` 是从其中编译的。
 - `expanded-menu/host/`：注入、payload 生成、部署脚本。
-- `expanded-menu/vendor/`、`toolchain/`、`kmod/` 等：上游 V1.80 内容。
+- `expanded-menu/vendor/`、`.toolchain/`、`kmod/` 等：上游 V1.80 内容。
 - `legacy-md3/`：旧 MD3 研究源码，不是当前构建入口。
 
 ## 最终 .so 的编译要点（当前环境实际使用）

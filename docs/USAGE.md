@@ -2,7 +2,7 @@
 
 ## A. 推荐：macOS App
 
-1. 需要 macOS 13+ arm64、Parallels/UTM Linux VM、相机 USB 直通到 VM。
+1. 需要 macOS 15+ arm64、Parallels/UTM Linux VM、相机 USB 直通到 VM。
 2. VM 中装依赖：`sudo apt install -y python3-usb python3-pycryptodome`。
 3. 使用 App 内 `Contents/Resources/VM-Bridge/` 启动 bridge：
    ```bash
