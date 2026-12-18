@@ -1,0 +1,91 @@
+# ---------------------------------------------------------------------------
+# A7R3A 拓展菜单 —— 不上传到仓库的文件
+#
+# 原则：仓库里只放源码 + 随包成品（.toolchain/、prebuilt/、sysroot/、dist/）；
+#       凡是能由脚本重新生成、或只属于本机的（构建中间产物 / 日志 / 缓存 /
+#       编辑器文件 / 临时包）全部忽略，不随仓库上传。
+# ---------------------------------------------------------------------------
+
+# --- 构建产物（build.ps1 生成，勿入库）------------------------------------
+build/src/
+build/*.so
+build/*.o
+build/*.bin
+build/*.elf
+build/*.map
+build/*.log
+build/*.bak*
+build/last.log
+build/tmp/
+
+# --- 内核模块编译中间产物（.ko 成品在 prebuilt/，照常入库）----------------
+kmod/*.o
+kmod/*.mod
+kmod/*.mod.c
+kmod/*.order
+kmod/.*.cmd
+kmod/Module.symvers
+kmod/modules.order
+
+# --- 自动生成的报告 / 表 ---------------------------------------------------
+tools/merge_report.json
+
+# --- 运行日志、注入记录 ----------------------------------------------------
+inject-log.txt
+*.log
+
+# --- Python ---------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.runtime/
+.toolchain/ziglang/
+.zigcache/
+
+# --- 本机下载的原始素材 / 上游副本（不参与发布）---------------------------
+/_x_p1/
+/build/_x_p1/
+
+# --- 临时文件与本地备份 ---------------------------------------------------
+*.tmp
+*.bak
+*.orig
+*.rej
+*.stackdump
+/*.zip
+
+# --- Windows / macOS / 编辑器 ---------------------------------------------
+Thumbs.db
+ehthumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+# --- FL4 内核模块构建产物（kmod/fl4/build.cmd 生成） ---
+kmod/fl4/build/
+
+# --- 固件派生库不入库（见 sysroot/README.md） ---
+sysroot/*.so
+# --- 相机固件与提取物（严禁入库） -------------------------------------------
+# 固件分区镜像 / 提取目录 / 反编译产物：不含 Sony 的任何原始代码或数据。
+sysroot/*.so
+sysroot/ld-*
+*.bin
+!lut/*.bin
+!prebuilt/*.bin
+n3.bin
+n7.bin
+n15.bin
+av-cam.bin
+avcam*.bin
+*_dump.bin
+rootfs*/
+extract/
+firmware/
+dumps*/
+A7R3A-dumps*/

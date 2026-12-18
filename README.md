@@ -1,75 +1,190 @@
-# A7R3A-customized
+# A7R3A-customized · V1.80 DisplayCal
 
-Sony **ILCE-7RM3A（A7R3A）** 纯 RAM 拓展菜单移植研究与实践。
+Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 + 屏幕校色 + 水平仪/直方图同显 + macOS 注入 App。
 
-本项目基于 [Kevin2651486613/a7r3-ram-extension-menu](https://github.com/Kevin2651486613/a7r3-ram-extension-menu) 的
-`feat/native-tab7-a1` 思路，将 A7R3（ILCE-7RM3 v3.10）的原生第 7 大类/拓展菜单相关功能移植到
-**A7R3A 固件 1.00（37161_01.2021032401）**。
+- 适用固件：**fw 1.00 / build `37161_01.2021032401`**；其他机型/固件不要使用。
+- **纯 RAM**：不写 Flash / Backup / NVRAM；断电或拔电池即恢复。
+- 版本：`V1.80 DisplayCal`（在 2026-12-18 的 A7R3A 集成修订；菜单内版本行仍是上游的 `V1.80`）。
+- 基于 [1219864497a-tech/A7R3A-expanded-menu](https://github.com/1219864497a-tech/A7R3A-expanded-menu) V1.80（commit `f026721`）。
+- 旧 MD3 研究已归档到 [`legacy-md3/`](legacy-md3/)，不要再用旧 `build/demo_a7r3a_final_sfx.so` 作为本版安装包。
 
-## 特性
+---
 
-| 功能 | 状态 |
+## 1. 本版亮点
+
+| 功能 | 状态 | 说明 |
+|---|---|---|
+| **屏幕校色** | ✅ 已验证 | 第 3 页 → 屏幕校色（2 页）：6 预置配方 + 5 参数（色温/色调/饱和度/对比度/伽马，-30..+30）。VPH CCM A + 3×33 1D LUT；LCD↔EVF 自动重施；关闭/恢复默认回 stock |
+| **水平仪 + 直方图同显（双显）** | ✅ 已验证 | 第 1 页第 2 行开启；退出菜单按 DISP 切到电子水平仪档，同时显示水平仪和直方图。修了 A7R3A 直方图 WID（`0xd9d2f364`）+ 2380B 双显载荷 |
+| **SD 卡 LUT** | ✅ 已验证 | 第 3 页 → 刷新 SD 卡 LUT 包；6 包 / 60 looks 加载、Kodak 生效、关闭恢复、重复刷新通过 |
+| **快门音效 SFX** | ⚠ 内置通过 | 安装成功、内置测试音试听有声；SD WAV 扫描本次为 0，SD WAV 未复测 |
+| **画幅遮罩** | ⚠ 4:3 通过 | 第 2 页第 6 行 → 4:3 / 1:1 / 2.35:1 与 3 种样式；4:3 用户确认，其余未逐项确认 |
+| **B门 14-bit RAW** | ⚠ 开关通过 | 第 1 页第 6 行开关/状态通过；未解码验证 14-bit RAW 文件 |
+| **STAPLE 增强** | ✅ 跟踪通过 | 第 2 页第 2 行；用户确认 AF-C 跟踪正常，`SDK_STAPLE_HITS=0xd26` |
+| 菜单触摸 | ✅ 基础通过 | 点选/滑动；Fn 2×6、双指、A5 滑动的逐项复测未做 |
+| EV 拨盘屏蔽 / 回放焦点 / 回放波形 / 5GHz WiFi / UI 60fps / 手势 / LUT 浮窗 | ◐ 继承 V1.80 | 源码已编入，日志 ready 正常；本轮未逐项人工复测 |
+
+**没有验证的不要当作已验证。** 详细证据和每项边界见 [`docs/VERIFICATION.md`](docs/VERIFICATION.md)。
+
+### 本轮修复的重要问题
+
+- **校色全零黄绿**：CCM 系数 11-bit 高低位序错误 + word4 越界 UB 导致编译器删掉 c8 store + 1D LUT 第 33 点错误；已修并加入全零精确 stock passthrough。
+- **VFP SIGILL**：`-mfloat-abi=softfp` 的 VFP 指令会导致相机进程 SIGILL；最终使用 soft-float + compiler_rt。
+- **LUT 刷新卡死**：`acquire_drive()` 在 `get_drv` 成功后提前 return 漏解锁，第一次 `B:\LUT` 泄漏设备锁，第二次 `B:\ZVC` 死锁。已改为按 mount mask 扫描并所有路径 unlock；启动扫描延迟。
+- **SFX / 画幅遮罩缺失偏移**：补齐 ObjSystemSound 6 个 vtable offset、画幅遮罩 8 个 grid offset 及 setSize Thumb 位；恢复第 2 页遮罩二级菜单。
+- **双显未生效**：上游使用了 A7R3 的 `WID_HISTOGRAM=0xc96d8ddc`；A7R3A 实测是 `0xd9d2f364`，且缺少 runtime dual-HUD payload。已改 ID、内嵌 2380B fallback、启动时上传 runtime payload，并增加 `SDK_DUAL_*` 遥测。
+
+---
+
+## 2. 下载与安装（macOS App）
+
+### 推荐：GitHub Release
+
+到 [Releases · V1.80-DisplayCal](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal) 下载：
+
+- **`A7R3A-ExpandedMenu-macOS-v2.0.zip`** — macOS App（含 VM-Bridge、README、GPL 许可；约 148MB）
+- `addon_lut.so`、`a7r3_fl4_r3a.ko`、`dual_hud_payload.bin`、`SHA256SUMS.txt` — 手动/高级用运行时文件
+- 源码在本仓库 [`expanded-menu/`](expanded-menu/)；[`macos-app/`](macos-app/) 是 App 的 Swift/Python 源码。
+
+> App 为 ad-hoc 签名，未做 Apple 公证。首次打开若被 Gatekeeper 拦：右键 → 打开。  
+> 首次连接 VM 地址时 macOS 会弹「允许 A7R3AInjector 查找本地网络中的设备？」→ 选「**允许**」（这是必需的系统权限，App 不能代点）。
+
+### 前置环境
+
+1. macOS 13+（当前 App 构建为 arm64）。
+2. Parallels Desktop / UTM 的 Ubuntu VM，相机 USB 直通给 VM（VM 的 `lsusb` 应看到 `054c:0d99` 或 `054c:0336`）。
+3. VM 装依赖：
+   ```bash
+   sudo apt update
+   sudo apt install -y python3-usb python3-pycryptodome
+   ```
+4. 用 App 内 `Contents/Resources/VM-Bridge/`（或 zip 里的 `VM-Bridge/`）启动 bridge：
+   ```bash
+   cd VM-Bridge
+   /usr/bin/python3 -u r3a_rpc_bridge.py
+   ```
+   看到 `BRIDGE_READY` 后保持终端运行；默认地址 `10.211.55.5:9999`。
+
+### 使用 App
+
+1. 打开 **`A7R3A 拓展菜单注入器.app`**。
+2. 点「检测 VM」→ 看到 `im.elf PID = 155` 即连接成功。
+3. 点 **「一键注入拓展菜单」**（检测到相机会自动注入）。
+   App 自动依次：
+   - `insmod a7r3_fl4_r3a.ko`（LUT / BULB14 / STAPLE 的内核模块；5/5 hooks）；
+   - 上传 `dual_hud_payload.bin`；
+   - 上传并 dlopen `A7R3A-expanded-menu.so`。
+4. 相机上：**MENU → 第 7 类 → 拓展菜单**。
+5. **LUT**：第 3 页点「刷新 SD 卡 LUT 包」（SD 卡根目录 `LUT/` 或 `ZVC/`，支持 `.bin` 或 v1 `.zplook`；不支持 `.cube` 和 v2 `.zplook`）。
+6. **双显**：第 1 页第 2 行开启 → 退出菜单 → 按 DISP 到电子水平仪档 → 应同时看到水平仪+直方图。
+7. **校色**：第 3 页 → 屏幕校色 → 启用；配方/参数在第 1/2 页。
+8. **遮罩**：第 2 页第 6 行 → 实时取景画幅遮罩。
+
+> App 会显示日志。若注入时出现瞬态 USB 错误，App 会自动重试（最多 3 次）；仍失败就重启 bridge/相机后再试。
+
+### 手动恢复 / 卸载
+
+- App 点「卸载模块」：写入 `/tmp_bt/addon_quit`，恢复 hooks。
+- 相机断电/拔电池 10 秒：清除全部 RAM 注入（包括 fl4 内核模块；该模块**不能 rmmod**）。
+- 不要尝试 `rmmod a7r3_fl4`。
+- 关于 Windows 命令行 / 手动 CLI 注入及更细的故障排查：见 [`docs/USAGE.md`](docs/USAGE.md)。
+
+---
+
+## 3. 菜单地图
+
+**MENU → 第 7 类 → 拓展菜单**（滑动翻页，一屏 6 行）
+
+**第 1 页**
+1. 屏蔽曝光补偿波轮
+2. **水平仪与直方图同显** ← 本轮修复
+3. 相册显示增强 → 相册显示焦点位置（关/小/大）· 相册显示波形图（关/绿/白）
+4. 菜单触摸控制
+5. UI 60fps 加速
+6. **B门 14-bit RAW**
+
+**第 2 页**
+1. 快门音效设置 → 快门自定义音效 / 选择快门音效 / 快门音效音量 / 试听当前快门音效 / 刷新 SD 卡音效列表
+2. **STAPLE 增强**
+3. 5GHz WiFi（关 / 自动 / 36 / 44 / 149 / 161）
+4. 恢复全部默认设置
+5. 插件版本 V1.80
+6. **实时取景画幅遮罩** → 实时取景画幅遮罩（关 / 4:3 / 1:1 / 2.35:1）· 遮罩显示样式（半透明 / 纯黑 / 仅框线）
+
+**第 3 页**
+1. **LUT 参数调整** → 第1页：打开实时 LUT 浮窗 / 浮窗唤出键 / 浮窗停靠位置 / 半按快门退出浮窗；第2页：LUT 强度 / LUT 对比度 / LUT 饱和度 / LUT 高光 / LUT 阴影 / LUT 褪色
+2. SD 卡 LUT 包
+3. 自定义 LUT 风格
+4. 刷新 SD 卡 LUT 包
+5. **屏幕校色** → 第1页：启用屏幕校色 / 配方预设 / 色温 / 色调；第2页：饱和度 / 对比度 / 伽马 / 恢复默认配方
+
+预设：自定义 / D65 标准 / 苹果 P3 / 清晰冷白 / 户外高对比 / 低饱和。
+
+---
+
+## 4. 安全、支持范围与已知限制
+
+- **仅 ILCE-7RM3A fw 1.00 / build 37161_01.2021032401**；A7R3 v3.10 或其它固件不要用。
+- 纯 RAM：拔电池/重启后全部设置、校色、LUT、BULB14、STAPLE、遮罩都消失；需重新注入。
+- 每次开机注入一次；旧 `addon_quit` 后重注入需等待退出完成（App 已处理）。
+- 屏幕校色只写 VPH（LCD/EVF）；未验证 HDMI / RAW / 视频；属于相对 stock 的调色，不是色度计校准。
+- LUT 颜色正确性未做色差标定；SD WAV、遮罩其余比例/样式、BULB14 实际 14-bit 文件、Fn 触摸/手势、5GHz 吞吐等未逐项复验。
+- 单台 A7R3A 验证；跨机身校色基线未验证。
+- 不含 Sony 固件，不含固件派生库（`sysroot` 的 glibc 需自行从相机提取）；不提供任何 Sony 二进制。
+- **GPL-3.0** 整体发布；第三方来源和许可见 [`docs/SOURCES.md`](docs/SOURCES.md) 和 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
+
+---
+
+## 5. 文档索引
+
+| 文档 | 内容 |
 |---|---|
-| 原生第 7 大类拓展菜单 | ✅ |
-| 原生菜单触摸 / 全局触控开关 | ✅ |
-| MD3 自绘拓展菜单（小卡片） | ✅ |
-| 认证标识入口（设置5 → 设置7 → 拓展菜单） | ✅ |
-| EV 曝光补偿拨盘屏蔽 | ✅ |
-| 电子水平仪 + 直方图同显 | ✅ |
-| 回放照片对焦框显示（pb_focus） | ✅ |
-| 自定义快门音效（静音/电子快门） | ✅ |
+| [`docs/VERIFICATION.md`](docs/VERIFICATION.md) | 本轮真机验收、证据日志、未验证项 |
+| [`docs/SOURCES.md`](docs/SOURCES.md) | 技术来源、commit pin、第三方许可 |
+| [`docs/UPSTREAM-DELTA.md`](docs/UPSTREAM-DELTA.md) | 相对上游 V1.80 的本地改动清单 |
+| [`docs/USAGE.md`](docs/USAGE.md) | App / 手动 CLI 注入、故障排查、恢复 |
+| [`docs/BUILD.md`](docs/BUILD.md) | 源码编译、工具链、已知不可复现项 |
+| [`docs/reports/`](docs/reports/) | 校色/完整移植修复报告全文 |
+| [`tests/evidence/`](tests/evidence/) | 关键验收日志（gzip） |
+| [`macos-app/README.md`](macos-app/README.md) | App 内置使用说明 |
+| [`legacy-md3/ARCHIVED.md`](legacy-md3/ARCHIVED.md) | 旧 MD3 研究与最终构建（历史） |
+| [`expanded-menu/`](expanded-menu/) | 最新完整源码树（上游 V1.80 + 本版修复） |
+| [`CHANGELOG.md`](CHANGELOG.md) | 版本记录 |
 
-## 最终版本
+---
 
-- 构建：`build/demo_a7r3a_final_sfx.so`（456,684 B）
-- 注入：`ptrace + remote mmap2 + mem_writer + dlopen`，纯 RAM，仅 `/tmp_bt` tmpfs
-- 不写 Flash / 不修改 Backup / 不 patch .text
-
-> 纯 RAM 模块仅在 **service mode** 有效；切正常模式重启后失效。
-
-## 目录
+## 6. 目录结构
 
 ```
-docs/    移植研究、偏移、调试与最终报告
-src/     A7R3A 移植后的 C 源码（a7r3_*、demo_a7r3a_*、demo_cert_entry、md3 labels）
-tools/   host 侧 service 部署与 RPC bridge 脚本
-build/   最终合并 .so
+README.md
+CHANGELOG.md
+LICENSE                    GPL-3.0
+THIRD_PARTY_NOTICES.md
+docs/                      本版文档、报告、证据
+dist/                      addon_lut.so / a7r3_fl4_r3a.ko / dual_hud_payload.bin / SHA256SUMS
+expanded-menu/             完整源码树（上游 V1.80 + 本版本地修复 + .toolchain）
+macos-app/                 Swift / Python 源码、使用说明（App zip 在 Release）
+legacy-md3/                旧 MD3 研究源码与构建（归档）
+tests/evidence/            验收日志 gzip
 ```
 
-## 关键文档
+## 7. 主要校验值
 
-- `docs/RELEASE-A7R3A.md` — 最终版本说明、关键偏移、限制
-- `docs/SFX-PORT.md` — shutter_sfx / Uc 音频图逆向全过程
-- `docs/MD3-PORT.md` — entry_cert / MD3 菜单移植
-- `docs/GLOBAL-TOUCH.md` — 全局触控与 VSM/MLT 恢复
-- `docs/DUAL-HUD-PORT.md` — 水平仪+直方图同显
-- `docs/PB-FOCUS-PORT.md` — 回放对焦框
-- `docs/EV-DIAL-PORT.md` — EV 拨盘屏蔽
-- `docs/FINAL-STATUS.md` — 阶段性结论
-- `docs/NATIVE-MENU.md` / `docs/TOUCH-MODULE.md` — 原生第7页与触摸模块
+| 文件 | 大小 | SHA-256 |
+|---|---:|---|
+| `dist/addon_lut.so` | 1,796,464 B | `e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937` |
+| `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
+| `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
+| `A7R3A-ExpandedMenu-macOS-v2.0.zip` | 155,189,892 B | `e37a265c84ca03ec7616f5211c5eeae19e266f4efcefe18c60996142c0e438e3` |
 
-## 构建
+> 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 
-源码需使用与 A7R3A 匹配的 ARM32 交叉工具链（本项目使用 Zig cc）：
+## 8. 技术来源
 
-```bash
-cc --target=arm-linux-gnueabi -mcpu=cortex_a9 -mfloat-abi=soft \
-  -shared -fPIC -O2 -nostdlib -ffreestanding -fno-builtin \
-  -fno-exceptions -fno-unwind-tables -fno-asynchronous-unwind-tables \
-  -fvisibility=hidden -Isrc ...
-```
+- [1219864497a-tech/A7R3A-expanded-menu](https://github.com/1219864497a-tech/A7R3A-expanded-menu) — V1.80 菜单框架、菜单触摸、SFX、画幅遮罩、LUT 等；GPL-3.0。
+- [Kevin2651486613/a7r3-ram-extension-menu](https://github.com/Kevin2651486613/a7r3-ram-extension-menu) — 原生第 7 类 / MD3 / 早期 A7R3A 移植研究。
+- 本仓库旧 MD3 源码与 A7R3A 偏移研究（`legacy-md3/`）。
+- ZVE10-Plugin 校色公式/参数映射（GPL-3.0，研究参考）；详见 `docs/SOURCES.md`。
+- 感谢 Sony A7R3A 固件研究社区；本项目不包含 Sony 固件或固件派生库。
 
-链接 A7R3A 固件库（需自行从设备提取，不入库）：
-`libc-2.11.2.so / libdl-2.11.2.so / libpthread-2.11.2.so / libObj.so / viewUnified2.so / libBizFw.so / libInfraFsys.so`。
-
-编译后需将 dynamic tag `DT_RELCOUNT` 改写为 `DT_DEBUG`（或等价处理），具体见仓库源码与部署脚本。
-
-## 说明
-
-- 本项目仅用于个人设备研究、备份与自定义，不提供任何 Sony 固件或提取库；
-- 所有偏移/常量均针对 **A7R3A fw 1.00**，其他固件版本不保证兼容；
-- 注入有风险，操作前请自行评估并做好设备备份。
-
-## 状态
-
-最终六项功能已实机回归通过，详见 `docs/RELEASE-A7R3A.md`。
+**免责声明**：本项目仅用于个人设备研究、备份与自定义。刷机/注入有风险；请自行评估并做好备份。作者不对设备损坏负责。

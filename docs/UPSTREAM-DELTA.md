@@ -1,0 +1,44 @@
+# 相对上游 V1.80 的本地改动
+
+上游基线：`1219864497a-tech/A7R3A-expanded-menu` V1.80，commit `f026721553eaf3b7159a0389c43afd885fa220d2`。  
+本仓库的完整源码树在 `expanded-menu/`，其 git 历史（浅克隆的本地提交）不是本仓库的历史；以下列出差异要点。
+
+## 本地 commit 摘要（上游 f026721 之上）
+
+1. **`64d4b3c` 屏幕校色集成**
+   - 新增 `local/modules/a7r3_display_cal.c/.h`、`a7r3_display_cal_data.h`；
+   - 第 7 类第 3 页新增「屏幕校色」二级菜单（2 页 8 行）；
+   - 新 PROC_ID 0x7f2f..0x7f37、合成文本 0x7f010200..；
+   - 挂到 entry install/tick/remove。
+
+2. **`cdd5f49` SFX / 遮罩 / 校色修复**
+   - SFX 6 个 ObjSystemSound offset 补齐；
+   - 画幅遮罩 8 个 grid offset 补齐、`VU2_PAS_GRID_SET_SIZE` Thumb 位修正（0x5447DD）；
+   - 恢复画幅遮罩子菜单（第 2 页第 6 行）、`want_grid` 默认安装、清理路径无条件；
+   - CCM 高 11 位打包、word4 越界、LUT 第 33 点、全零 passthrough、target==stock 写风暴、worker/menu 锁；
+   - build.ps1 display_cal 进入公共源，链接 `libcompiler_rt_pic.a`。
+
+3. **`92c3c58` 延迟 LUT 启动扫描**
+   - `a7r3_lut_install` 不再在 worker 内扫 SD；菜单提供「刷新 SD 卡 LUT 包」显式触发。
+
+4. **`fdef8f1` LUT Fsys 设备锁泄漏**
+   - `acquire_drive` get_drv 成功后立即取 mutex；所有拒绝路径 unlock；
+   - 按 mount mask（0x3 = A/B）扫描并包含 A（SD 通过 A 的 `pf_main='E'` 路径映射）；
+   - 读 `fs_type=drv+0x920`、`state=*(drv+0x135c)&0x140`；增加 `SDK_LUT_DRV/MUT/ACQ/SKIP_*/TRY_RET` 日志。
+
+5. **`8fffa47` 双显修复**
+   - `WID_HISTOGRAM` 从 R3 的 `0xc96d8ddc` 改为 A7R3A 已验证的 **`0xd9d2f364`**；
+   - 新增 `local/modules/a7r3_dual_hud_payload.local.h`（A7R3A UXC 生成的 2380B fallback）；
+   - `a7r3_dual_hud.c` 支持 runtime payload，缺文件时用内嵌 fallback；
+   - 增加 `SDK_DUAL_PARSE/GATE1/ROUTE`（entry 1Hz）与 `SDK_DUAL_MODE`；
+   - route-mismatch 时记录并 takeover（恢复旧 A7R3A 代码的兼容行为）。
+
+6. **`host/gen_dual_hud_payload.py`**
+   - 默认输出改为 `local/modules/a7r3_dual_hud_payload.local.h`；
+   - `--header` 改为输出 raw fallback 数组（避免与 runtime `g_dual_level_rec` 重定义冲突）。
+
+## 未改动/未完成的已知项
+
+- `build.ps1` 仍要求 P5 目录（上游问题）；本版 `.so` 基于现有 full build/src 与 local overrides 构建，**不保证从干净 clone 一条命令复现**。详见 `docs/BUILD.md`。
+- 上游 README/docs 对 V1.80 的菜单行数、屏幕校色、画幅遮罩、`.zplook` 等多处已过期；本仓库新文档为准。
+- SFX SD WAV、BULB14 实际 14-bit 文件、遮罩其它比例/样式、Fn 触摸/手势、5GHz 吞吐等未逐项终验。

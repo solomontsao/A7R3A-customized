@@ -1,0 +1,13 @@
+# build products (kept out of git; release assets live in GitHub Releases)
+build/
+dist/*.zip
+macos-app/dist/
+*.log
+*.bak
+__pycache__/
+.DS_Store
+
+# Do not commit firmware dumps or user-extracted firmware libraries
+sysroot/*.so
+expanded-menu/sysroot/*.so
+*.HEIC

@@ -1,0 +1,3 @@
+e1ddca64ae6bc0d92bafefe09d00ae5eeff46ad2e61194ece463aee0fde5b937  addon_lut.so
+bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa  a7r3_fl4_r3a.ko
+9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1  dual_hud_payload.bin

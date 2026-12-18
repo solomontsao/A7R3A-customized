@@ -1,0 +1,39 @@
+# Changelog
+
+## V1.80 DisplayCal — 2026-12-18
+
+首个在 A7R3A 上完成 **屏幕校色 + 水平仪/直方图同显 + LUT + SFX + 画幅遮罩 + BULB14/STAPLE** 的拓展菜单完整版。
+基于上游 `1219864497a-tech/A7R3A-expanded-menu` V1.80（`f026721`）。
+
+### Added
+- **屏幕校色**（第 3 页，2 页 8 行）：6 预置配方 + 5 参数（-30..+30） + 恢复默认；VPH CCM A + 3×33 LUT；LCD↔EVF 自动重施。
+- **双显修复**：A7R3A 直方图 WID `0xd9d2f364`；A7R3A UXC 生成的 2380B payload 内嵌 fallback + runtime 载荷。
+- **macOS App**：`A7R3A 拓展菜单注入器.app` v2.0；一键加载 fl4 ko、上传双显载荷、注入完整菜单；内置 VM-Bridge。
+- 完整源码树 `expanded-menu/`、App 源码 `macos-app/`、全功能 `dist/` 与验收证据。
+
+### Fixed
+- 校色全零黄绿：CCM 11-bit 位序、word4 越界 UB、LUT 第 33 点；加入全零 stock passthrough。
+- 校色 target==stock 时持续重写/日志风暴；worker/menu 竞态；主循环重复 tick。
+- VFP `softfp` 导致 SIGILL → soft-float + compiler_rt。
+- LUT 刷新卡死：Fsys 设备锁泄漏；改为 mount-mask 扫描（A/B）并所有路径 unlock；启动扫描延迟。
+- SFX 缺失 6 个 ObjSystemSound vtable offsets。
+- 画幅遮罩 8 个 grid offsets + setSize Thumb 位 + 恢复二级菜单。
+- 清理路径无条件恢复；双显 route 槽位不匹配时 takeover。
+- App 注入瞬态错误自动重试（最多 3 次）与 dlopen 假阴性确认。
+
+### Verified on ILCE-7RM3A fw 1.00
+- clean boot 0 fault；App 一键注入。
+- 校色：全零=关闭、Apple P3、LCD↔EVF 重施、关闭恢复。
+- LUT：6 包/60 looks、选包生效、关闭恢复、重复刷新。
+- 双显：用户确认水平仪与直方图同屏；`SDK_DUAL_PARSE/GATE1/ROUTE` 命中。
+- SFX 内置试听有声；画幅遮罩 4:3；BULB14 开关；STAPLE 跟踪 + hits=0xd26。
+
+### Not fully verified
+- SFX SD WAV（本次 SD 扫描为 0 条）。
+- 遮罩 1:1/2.35:1 与三种样式。
+- BULB14 实际 14-bit RAW 文件。
+- 继承 V1.80 的 EV 屏蔽/回放焦点/波形/5GHz/UI60/手势/LUT 浮窗未逐项复测。
+- 其它机身/固件、跨机身校色基线。
+
+## legacy-md3 — 2026-12-01
+旧 MD3/原生第7页研究快照；见 `legacy-md3/`。

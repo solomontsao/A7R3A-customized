@@ -1,0 +1,69 @@
+# V1.80 DisplayCal 真机验收记录
+
+测试日期：2026-12-18（Asia/Shanghai）  
+设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
+最终运行时：`dist/addon_lut.so`（sha256 `e1ddca64…b937`，1,796,464 B）  
+内核模块：`dist/a7r3_fl4_r3a.ko`（5/5 hooks；`SDK_LUT_READY=0x10000`、`SDK_BULB14_READY=0x10000`、`SDK_STAPLE_READY=0x10000`）。
+
+> 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 1. 最终 clean-boot / App 注入链
+
+- `SDK_PF_BAD=0x0`，`SDK_IOCTL_RC=0x1`，`SDK_TAB7_INSTALLED=0x1`。
+- `SDK_DUAL_PAYLOAD_OK=0x1`、`SDK_DUAL_HOOKS=0x1`（不再出现 `SDK_DUAL_NO_PAYLOAD_BIN`）。
+- App 一键注入流程已实测通过：加载 fl4 → 上传双显载荷 → dlopen 拓展菜单。
+- 相关日志：`tests/evidence/addon-dualhud-final.log.gz`（双显验收）；`tests/evidence/addon-dcal-full-test.log.gz`（校色/遮罩/SFX 早期验收）；`tests/evidence/addon-full-lut-staple-bulb.log.gz`（LUT/BULB/STAPLE）。
+- 所有最终日志统计：0 次 `SDK_FAULT=`。
+
+## 2. 水平仪 + 直方图同显（双显）
+
+- 根因：上游 `WID_HISTOGRAM=0xc96d8ddc` 是 A7R3 的值；A7R3A 实测直方图 WID 是 **`0xd9d2f364`**；另外运行时缺少 `dual_hud_payload.bin`。
+- 修复：改 `WID_HISTOGRAM`；把 A7R3A UXC 生成的 2380B payload 嵌入 `.so` 作为 fallback，同时 App 上传 runtime payload。
+- 验收：用户在 第7类→第1页→第2行「水平仪与直方图同显」开启，退出菜单按 DISP 到电子水平仪档，确认 **水平仪+直方图同屏**；随后关闭。
+- 日志：`SDK_DUAL_PAYLOAD_OK=0x1`、`SDK_DUAL_HOOKS=0x1`、`SDK_DUAL_HUD=0x1`、`SDK_DUAL_MODE=0x4`、`SDK_DUAL_PARSE=0x2`、`SDK_DUAL_GATE1=0x2`、`SDK_DUAL_ROUTE=0x1`、无 `SDK_DUAL_ROUTE_MISMATCH`。
+- 证据：`tests/evidence/addon-dualhud-final.log.gz`。
+
+## 3. 屏幕校色
+
+- **全零**（预设=自定义）启用：与关闭一致（用户确认）；不再偏黄绿。
+- **苹果 P3**：有受控的暖/艳变化，无异常黄绿（用户确认）。
+- **LCD → EVF → LCD**：自动 `MODE_CHANGE` 并分别 `APPLY_MODE=1/0` 重施（用户确认）。
+- **关闭/恢复默认**：`SDK_DCAL_OFF` → 画面恢复 stock（用户确认）。
+- 参数：预设、色温、色调、饱和度、对比度、伽马均触发 `SET_*` + `APPLY`；用户确认画面变化。
+- 证据：`tests/evidence/addon-dcal-full-test.log.gz`、`docs/reports/FULL-PORT-DCAL-FIX.md`、`docs/reports/DISPLAY-CAL-MENU-INTEGRATION.md`。
+- 关键日志：`SDK_DCAL_ON` → `SDK_DCAL_APPLY_MODE=0` → `SDK_DCAL_APPLY` → `SDK_DCAL_EQ_TARGET=1`。
+
+### 校色根因摘要（详细见 report）
+
+1. CCM 11-bit 系数顺序错误（A7R3A：高 11 位先，c8 在 word4 低 11 位）。
+2. word4 打包越界 `out[3][0]` → UB → Clang 删掉 `g_target_ccm[4]` store → c8 丢失。
+3. 1D LUT 第 33 点错误（clamp 31 仍用被变换的 v[31]）。
+4. target==stock 时每 tick 重写 + 日志风暴。
+5. VFP `softfp` SIGILL → soft-float + compiler_rt。
+
+## 4. SD 卡 LUT
+
+- 用户 SD 卡中的 6 个 `.bin` 包被加载：**60 looks**。
+- 日志：`SDK_LUT_DRIVES=0x3`、`SDK_LUT_TRY_RET=0x414c003c`、`SDK_LUT_PACKNUM=0x6`、`SDK_LUT_LOADED=0x3ce24b9a`、`SDK_LUT_SRC=0x20006`。
+- 用户选择 Kodak 包 + LUT：画面生效；选「关闭」恢复；重复刷新正常。
+- 修复的 LUT 卡死根因：`acquire_drive()` 在 `g_fsys_get_drv()` 成功后提前 return 漏 unlock；第一次 `B:\LUT` 泄漏设备锁，第二次 `B:\ZVC` 阻塞于 pthread Mutex。
+- 证据：`tests/evidence/addon-full-lut-staple-bulb.log.gz`。
+
+## 5. SFX / 画幅遮罩 / BULB14 / STAPLE
+
+| 功能 | 结果 | 证据 |
+|---|---|---|
+| SFX | 安装成功（`SDK_SFX_PM_HOOK=0x1` / `SDK_SFX_INSTALL_OK`）；用户确认内置试听有声 | 日志 + 用户确认 |
+| 画幅遮罩 | `SDK_MASK_INSTALLED=0x1`；用户确认 4:3 遮幅正常 | 日志 + 用户确认 |
+| BULB14 | `SDK_BULB14_SET=0x1/0x0`，开关正常，已关回 | 用户确认；未测 RAW 14-bit 文件 |
+| STAPLE | `SDK_STAPLE_SET=0x1/0x0`，用户确认 AF-C 跟踪正常，`SDK_STAPLE_HITS=0xd26` | 用户确认 + 日志 |
+
+## 6. 明确未验证 / 继承项
+
+- **SFX SD WAV**：本次扫描 `SDK_SFX_SD_CNT=0x0`，未验证 SD WAV 播放。
+- **遮罩**：仅 4:3 验收；1:1、2.35:1、半透明/纯黑/仅框线未逐项确认。
+- **BULB14**：开关总线通过；没有解码验证 RAW 14-bit bit-depth。
+- **STAPLE**：用户确认跟踪正常且有 hits；人脸/动物分项未量化。
+- 继承 V1.80 但本轮未逐项复测：EV 拨盘屏蔽、回放焦点、回放波形、5GHz WiFi（仅 ready）、UI 60fps（仅 enabled）、Fn/手势、LUT 浮窗参数、各种重置/清理路径。
+- macOS App：已在本机启动并成功连接/注入；Local Network 权限弹窗需要用户点「允许」；App 为 ad-hoc 签名，未 Apple 公证。
+- 只在一台 A7R3A 上验证；其他机身/固件未验证。
