@@ -164,7 +164,7 @@ struct ContentView: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.status).font(.headline)
-                    Text("1. 在 Linux VM（Parallels/UTM）中接上相机，运行 VM-Bridge/r3a_rpc_bridge.py\n2. App 会依次：加载 fl4 内核模块 → 上传双显载荷 → 注入完整拓展菜单\n3. 填 VM 地址，点「检测 VM」→「一键注入拓展菜单」\n4. 注入后：MENU → 第7类 → 拓展菜单（第1/2/3页）；重启相机后需重新注入\n5. LUT / BULB14 / STAPLE 依赖 fl4；LUT 需在菜单中手动「刷新 SD 卡 LUT 包」")
+                    Text("1. 在 Linux VM（Parallels/UTM）中接上相机，运行 VM-Bridge/r3a_rpc_bridge.py\n2. App 会依次：加载 fl4 内核模块 → 上传双显载荷 → 注入完整拓展菜单\n3. 填 VM 地址，点「检测 VM」→「一键注入拓展菜单」\n4. 注入后：MENU → 第7类 → 拓展菜单（第1/2/3页）；重启相机后需重新注入\n5. LUT / BULB14 / STAPLE 依赖 fl4；LUT 打开「SD 卡 LUT 包」会自动扫描（也可手动刷新）")
                         .font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }

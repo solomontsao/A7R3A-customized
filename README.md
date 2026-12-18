@@ -77,7 +77,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
    - 上传 `dual_hud_payload.bin`；
    - 上传并 dlopen `A7R3A-expanded-menu.so`。
 4. 相机上：**MENU → 第 7 类 → 拓展菜单**。
-5. **LUT**：第 3 页点「刷新 SD 卡 LUT 包」（SD 卡根目录 `LUT/` 或 `ZVC/`，支持 `.bin` 或 v1 `.zplook`；不支持 `.cube` 和 v2 `.zplook`）。
+5. **LUT**：第 3 页点「SD 卡 LUT 包」（空列表会自动扫描并打开包列表；也可手动「刷新 SD 卡 LUT 包」）。SD 卡根目录 `LUT/` 或 `ZVC/`，支持 `.bin` 或 v1 `.zplook`；不支持 `.cube` 和 v2 `.zplook`。
 6. **双显**：第 1 页第 2 行开启 → 退出菜单 → 按 DISP 到电子水平仪档 → 应同时看到水平仪+直方图。
 7. **校色**：第 3 页 → 屏幕校色 → 启用；配方/参数在第 1/2 页。
 8. **遮罩**：第 2 页第 6 行 → 实时取景画幅遮罩。
@@ -177,7 +177,7 @@ tests/evidence/            验收日志 gzip
 | `dist/addon_lut.so` | 1,796,456 B | `f20c2c2f31501c0c87db74647f267fac3ffd3290d3800e7e7ac538605a3cedd1` |
 | `dist/a7r3_fl4_r3a.ko` | 22,836 B | `bf32ab23f3c720ca49798d772c71c2d35bb1c319188504616c9903c040e108fa` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.1.zip` | 142,132,082 B | `54d293a68256e332a94bcbb9a91e420707bf689a19daf3adb961fc1cba0d1e84` |
+| `A7R3A-ExpandedMenu-macOS-v2.1.zip` | 142,132,107 B | `03a289033f83196131eec1e5617a8f3bad6549e114449c8f00eb50cfb9da3a36` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 
