@@ -29,6 +29,13 @@ App 自动执行：
 - 完全恢复：拔电池 10 秒 / 重启相机；fl4 `.ko` **不能 rmmod**。
 - 若卡死：直接拔电池 10 秒。
 
+### 快门音效模式的含义（v2.2 说明）
+
+- `快门自定义音效` 的 `电子快门启用` 只决定**自定义音效**在哪些快门模式下播放；机械快门（包括电子前帘开启）本身仍有相机机械快门声，无法由本插件消除。
+- 要真正无声：使用相机的「静音拍摄 / 电子快门」。
+- 想听自定义音：设置为 `机械快门启用`（机械/电子前帘）或 `均启用`；`电子快门启用` 只在静音拍摄=开时播放。
+- v2.2 每次触发前读取静音状态，`SDK_SFX_TRIG_STATE=(mode<<16)|(es<<8)|raw`；`SDK_SFX_MECH_SKIP` 表示按下被模式过滤；`SDK_SFX_EFCS_VAL` 是独立电子前帘状态（仅诊断，EFCS 属机械快门）。
+
 ## B. 手动命令行（高级 / 排错）
 
 运行时文件在仓库 `dist/`：
@@ -81,8 +88,8 @@ LUT：`SDK_LUT_PACKNUM=0x6`、`SDK_LUT_LOADED=0x3ce24b9a`。
 | 首次 App 没有反应 | macOS 权限弹窗未点允许；到系统设置→隐私与安全性→本地网络，允许 A7R3AInjector。 |
 | `SDK_ALREADY_LOADED` / `SDK_TAB7_BAD_ROOT` / hook mismatch | 同一 boot 装载过旧实例或溢出槽位；App 会先发 addon_quit；仍失败就重启相机（拔电池 10 秒）后重注入。 |
 | `/tmp_bt 不是 tmpfs` 或 `Senser file control error 130` | 瞬态 USB/terminal 错误；App 会自动重试。持续出现时重启 bridge（VM 内 `fuser -k 9999/tcp` 再启动）。 |
-| 双显灰 / `SDK_DUAL_NO_PAYLOAD_BIN` | 确认用最终 `f20c…` 的 .so；该 .so 内嵌 payload fallback。若自定义构建，需上传 `dual_hud_payload.bin` 或编译时包含 fallback header。 |
-| LUT 扫描卡死 | 旧版 bug；最终版已修（设备锁泄漏）。若仍卡，先拔电池；确保用 `f20c…` / 最新版。 |
+| 双显灰 / `SDK_DUAL_NO_PAYLOAD_BIN` | 确认用最终 `e951…` 的 .so；该 .so 内嵌 payload fallback。若自定义构建，需上传 `dual_hud_payload.bin` 或编译时包含 fallback header。 |
+| LUT 扫描卡死 | 旧版 bug；最终版已修（设备锁泄漏）。若仍卡，先拔电池；确保用 `e951…` / 最新版。 |
 | LUT 无列表 | 确认 SD 根目录 `LUT/` 或 `ZVC/`，格式 `.bin`（ZVLOOK01）或 v1 `.zplook`；`.cube` 不支持；v2 zplook 不支持。 |
 | 卸载不彻底 | fl4 不能 rmmod；断电 10 秒。 |
 | macOS 提示 App 已损坏 | 这是 ad-hoc 签名被 Gatekeeper 拦；右键→打开，或 `xattr -dr com.apple.quarantine "…app"`。 |

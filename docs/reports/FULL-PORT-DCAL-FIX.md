@@ -1,4 +1,4 @@
-> 注：本报告定稿于 2026-12-18 17:02（当时 .so=3a9f3bda…）。随后完成了双显（WID 0xd9d2f364 + payload fallback），最终 .so 为 e1ddca64… / 1,796,464 B（后 v2.1 更新为 f20c2c2f… / 1,796,456 B）；最终验收见 `docs/VERIFICATION.md` 与 `docs/reports/DUAL-HUD-FIX.md`。
+> 注：本报告定稿于 2026-12-18 17:02（当时 .so=3a9f3bda…）。随后完成了双显（WID 0xd9d2f364 + payload fallback），最终 .so 为 e1ddca64… / 1,796,464 B（后 v2.1 更新为 f20c2c2f… / 1,796,456 B；v2.2 更新为 e951e439… / 1,797,664 B）；最终验收见 `docs/VERIFICATION.md` 与 `docs/reports/DUAL-HUD-FIX.md`。
 
 # A7R3A 完整移植 + 屏幕校色零点修复（多智能体验收）
 

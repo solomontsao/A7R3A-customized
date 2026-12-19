@@ -6,6 +6,7 @@
 - `addon-full-lut-staple-bulb.log.gz` — LUT 6 包 60 looks、Kodak 生效、BULB14、STAPLE。
 - `addon-dualhud-final.log.gz` — 双显 PAYLOAD_OK/HOOKS、HUD=1、PARSE/GATE1/ROUTE、MODE。
 - `addon-lut-pack-fix.log.gz` — v2.1：干净注入后直接点 SD 卡 LUT 包自动扫描 6 包/60 looks。
+- `addon-sfx-efcs-v22-verify.log.gz` — v2.2：SFX 模式 1/2/3、TRIG_STATE、MECH_SKIP、ESHUT/EFCS 值。
 
 解压查看：
 

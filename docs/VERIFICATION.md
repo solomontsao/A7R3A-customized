@@ -2,10 +2,25 @@
 
 测试日期：2026-12-18（Asia/Shanghai）  
 设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
-最终运行时：`dist/addon_lut.so`（v2.1，sha256 `f20c2c2f…cedd1`，1,796,456 B）  
+最终运行时：`dist/addon_lut.so`（v2.2，sha256 `e951e439…f662`，1,797,664 B）  
 内核模块：`dist/a7r3_fl4_r3a.ko`（5/5 hooks；`SDK_LUT_READY=0x10000`、`SDK_BULB14_READY=0x10000`、`SDK_STAPLE_READY=0x10000`）。
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 0. v2.2：快门音效「电子快门启用 + 机械快门(电子前帘)仍响」调查（2026-12-19）
+
+- 用户报告配置：静音拍摄=关，电子前帘=开，SFX=电子快门启用（`SDK_SFX_MODE=0x2`）。
+- 干净单实例日志（经 `/sbin/reboot -f` 清空 `/tmp_bt`）：该不触发窗口 `SDK_SFX_ESHUT_RAW=0x1` / `ESHUT=0` / `EFCS_VAL=0x1`；`SDK_SFX_MECH_SKIP=0x2`，**无** `SDK_SFX_TRIG_STATE/TRIG`。日志后段有试听产生的 `SDK_SFX_PLAY=0x3040000`（`SDK_TAB7_EXEC=0x7f06`），不是快门触发。
+- 用户确认：把 SFX 设为「关闭」后仍有同样声音 → 是**机械快门本体声**；v2.2 下未复现自定义 SFX 误触发（没有 v2.1 修前同场景日志，故只声称 v2.2 下未复现）。
+- v2.2 加固：触发判定前重新读取静音拍摄状态；非 2 值清旧状态；100ms 轮询；模式切换立即刷新；hook 快照 mode/es 给 worker；增加 EFCS 独立诊断（`0x0107086e`，不参与判定——EFCS 属于机械快门）。
+- 实测（用户 A/B/C 均通过，自定义音可听到）：
+  - 机械快门启用 + 静音关 + EFCS 开：`TRIG_STATE=0x10001` → `TRIG`/`PLAY`；
+  - 电子快门启用 + 静音开：`TRIG_STATE=0x20102` → `TRIG`/`PLAY`；
+  - 均启用 + 两种快门：`0x30001` / `0x30102` → `TRIG`/`PLAY`；
+  - 电子快门启用 + 静音关 + EFCS 开：`MECH_SKIP`，无 TRIG；
+  - EFCS 值 1↔2 独立变化，静音值 1↔2 多次；0 fault。EFCS 开/关对应的具体数值未从日志独立确认。
+- 证据：`tests/evidence/addon-sfx-efcs-v22-verify.log.gz`。
+- 帮助说明：`电子快门启用` 只控制自定义音效是否叠加；机械快门/电子前帘的机械声只能靠相机「静音拍摄」消除。
 
 ## 0. v2.1：SD 卡 LUT 包打不开修复（2026-12-18 23:25）
 
@@ -75,5 +90,5 @@
 - **BULB14**：开关总线通过；没有解码验证 RAW 14-bit bit-depth。
 - **STAPLE**：用户确认跟踪正常且有 hits；人脸/动物分项未量化。
 - 继承 V1.80 但本轮未逐项复测：EV 拨盘屏蔽、回放焦点、回放波形、5GHz WiFi（仅 ready）、UI 60fps（仅 enabled）、Fn/手势、LUT 浮窗参数、各种重置/清理路径。
-- macOS App：已在本机启动并成功连接/注入；Local Network 权限弹窗需要用户点「允许」；App 为 ad-hoc 签名，未 Apple 公证。
+- macOS App：已在本机启动并成功连接/注入；Local Network 权限弹窗需要用户点「允许」；App 为 ad-hoc 签名，未 Apple 公证；v2.2 版本 2.2/build 4。
 - 只在一台 A7R3A 上验证；其他机身/固件未验证。

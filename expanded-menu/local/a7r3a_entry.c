@@ -610,7 +610,7 @@ static void *port_worker(void *arg)
             }
         }
 
-        if ((unsigned)(now - last_sfx_ms) >= 500u) {
+        if ((unsigned)(now - last_sfx_ms) >= 100u) {
             last_sfx_ms = now;
             a7r3_shutter_sfx_refresh_state();
         }

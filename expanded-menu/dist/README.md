@@ -1,6 +1,6 @@
 # Runtime artifacts (canonical copy is repository root `dist/`)
 
-- `addon_lut.so` — V1.80 DisplayCal full menu build (sha256 f20c2c2f…).
+- `addon_lut.so` — V1.80 DisplayCal full menu build (sha256 e951e439…).
 - `a7r3_fl4_r3a.ko` — fl4 kernel module (LUT/BULB14/STAPLE).
 - `dual_hud_payload.bin` — A7R3A dual-HUD runtime payload (also embedded in addon_lut.so as fallback).
 

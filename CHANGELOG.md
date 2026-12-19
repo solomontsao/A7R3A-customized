@@ -1,5 +1,19 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.2 — 2026-12-19
+
+### Investigated
+- 用户报告「电子快门启用 + 机械快门(电子前帘开) 仍响」：实测日志 `SDK_SFX_MODE=0x2` 下无 `TRIG_STATE/TRIG/PLAY`，有 `MECH_SKIP=0x2`；用户确认关闭 SFX 仍有同样声音 → 是**机械快门本体声**，不是自定义音效误触发。
+- 文档明确：`电子快门启用` 仅控制自定义音效触发；机械快门(含 EFCS)物理声只能靠相机的「静音拍摄」消除。
+
+### Fixed / hardened（v2.2）
+- 触发判定前重新读取 `SILENT_SHUTTER` 状态；任何非 2 值都清除旧 ON（不再保留陈旧状态）。
+- 轮询 500→100ms；切换 SFX 模式立即刷新；hook 快照 mode/es 供 worker 使用。
+- 增加 EFCS 独立诊断 `SDK_SFX_EFCS_VAL`（`0x0107086e`）与 `SDK_SFX_TRIG_STATE`、`ESHUT_RAW/RC`。
+- v2.2 干净单实例验收：A/B/C 模式自定义音正常；机械+EFCS 的电子快门模式无自定义 trig；0 fault。
+- macOS App 2.2（build 4）；`addon_lut.so` 更新为 `e951e439…f662`（1,797,664 B）。
+- 新 tag `V1.80-DisplayCal-v2.2`；v2.1/v2.0 release 保留。
+
 ## V1.80 DisplayCal · macOS App v2.1 — 2026-12-18
 
 ### Fixed

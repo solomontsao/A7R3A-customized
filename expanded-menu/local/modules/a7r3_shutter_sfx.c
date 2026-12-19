@@ -16,7 +16,8 @@
 #define LIBOBJ_SYSSND_SUSPEND_REAL 0x002925F1u  /* A7R3A vtable-derived */
 
 /* Verified A7R3 v3.10 Silent Shutter Backup ID */
-#define BKID_SILENT_SHUTTER      0x01070B2Cu  /* A7R3A from local port */
+#define BKID_SILENT_SHUTTER      0x01070B2Cu  /* A7R3A: SILENT_SHUTTER (2=on,1=off) */
+#define BKID_FRONT_E_SHUTTER     0x0107086EUL  /* A7R3A: FRONT_E_SHUTTER_MODE (diagnostic only) */
 
 /* Verified A7R3 v3.10 libBizFw.so offsets (AdfCh, DataflowInfraCh, DmmCh, AvbbcPhycMem) */
 #define BIZ_DFCH_SND_ASYNC       0x00033A29UL  /* VERIFIED: was 0x00033A29 */
@@ -236,8 +237,13 @@ static tntfs_closedir_fn g_tntfs_closedir;
 static volatile int g_sfx_installed;
 static volatile int g_sfx_mode;
 static volatile int g_silent_shutter_on;
-static int g_logged_eshut = -1;
-static int g_logged_eshut_val = -1;
+static volatile unsigned g_eshut_raw;
+static volatile unsigned g_efcs_raw;
+static volatile int g_logged_eshut = -1;
+static volatile int g_logged_eshut_val = -1;
+static volatile int g_logged_efcs_val = -1;
+static volatile int g_trigger_mode;
+static volatile int g_trigger_eshut;
 static volatile int g_selected_idx;
 static volatile int g_vol_level = 1;
 static volatile int g_loaded_sd_idx = -1;
@@ -381,6 +387,8 @@ static int sfx_should_trigger(int mode, int is_eshut)
     return 0;
 }
 
+static void refresh_eshutter_state(void);
+
 __attribute__((noinline))
 static int parse_reccnt_hook(void *self, void *msg)
 {
@@ -389,12 +397,24 @@ static int parse_reccnt_hook(void *self, void *msg)
         if (g_msg_get_id(msg) == 0x1003u) {
             const void *sub = g_msg_get_prm(msg, 0x1003u, 0x29u);
             if (sub && a7r3_pm_readable(sub, 4u) && g_msg_get_id(sub) == 0x1003u) {
-                if (sfx_should_trigger(mode, g_silent_shutter_on)) {
-                    g_trigger_seq++;
-                    wake_sfx_worker();
-                } else {
-                    g_skipped_mech_seq++;
-                    a7r3_dsb();
+                /* Read the current Silent Shooting state for this shot; the
+                 * 500 ms poll alone can be stale after a shutter-mode change. */
+                refresh_eshutter_state();
+                {
+                    int es = g_silent_shutter_on;
+                    if (sfx_should_trigger(mode, es)) {
+                        g_trigger_mode = mode;
+                        g_trigger_eshut = es;
+                        a7r3_log_hex("SDK_SFX_TRIG_STATE=",
+                                     ((unsigned long)mode << 16) |
+                                     ((unsigned long)es << 8) |
+                                     (unsigned long)(g_eshut_raw & 0xffu));
+                        g_trigger_seq++;
+                        wake_sfx_worker();
+                    } else {
+                        g_skipped_mech_seq++;
+                        a7r3_dsb();
+                    }
                 }
             }
         }
@@ -405,29 +425,41 @@ static int parse_reccnt_hook(void *self, void *msg)
 static void refresh_eshutter_state(void)
 {
     uint32_t raw = 0;
+    uint32_t fraw = 0;
+    int rc;
+    int frc;
     int val;
+    int fval;
     int es;
 
     if (!g_backup_read)
         return;
 
-    (void)g_backup_read(BKID_SILENT_SHUTTER, &raw);
+    rc = g_backup_read(BKID_SILENT_SHUTTER, &raw);
     val = (int)(raw & 0xffu);
-    if (val != 1 && val != 2) {
-        if (val != g_logged_eshut_val) {
-            g_logged_eshut_val = val;
-            a7r3_log_hex("SDK_SFX_ESHUT_VAL=", (unsigned long)val);
-        }
-        return;
-    }
+    frc = g_backup_read(BKID_FRONT_E_SHUTTER, &fraw);
+    fval = (int)(fraw & 0xffu);
 
+    /* 0x01070b2c is SILENT_SHUTTER: raw 2 = ON (full electronic shutter),
+     * raw 1 = OFF.  Anything else (including a failed read) is NOT full
+     * electronic; never retain a stale ON from an earlier value. */
     es = (val == 2) ? 1 : 0;
     g_silent_shutter_on = es;
+    g_eshut_raw = (unsigned)val;
+    g_efcs_raw = (unsigned)fval;
+
     if (val != g_logged_eshut_val || es != g_logged_eshut) {
         g_logged_eshut_val = val;
         g_logged_eshut = es;
+        a7r3_log_hex("SDK_SFX_ESHUT_RC=", (unsigned long)(unsigned)rc);
+        a7r3_log_hex("SDK_SFX_ESHUT_RAW=", (unsigned long)raw);
         a7r3_log_hex("SDK_SFX_ESHUT_VAL=", (unsigned long)val);
         a7r3_log_hex("SDK_SFX_ESHUT=", (unsigned long)es);
+    }
+    if (fval != g_logged_efcs_val) {
+        g_logged_efcs_val = fval;
+        a7r3_log_hex("SDK_SFX_EFCS_RC=", (unsigned long)(unsigned)frc);
+        a7r3_log_hex("SDK_SFX_EFCS_VAL=", (unsigned long)fval);
     }
 }
 
@@ -1282,7 +1314,7 @@ static void *sfx_worker(void *arg)
             last_trig = g_trigger_seq;
             if (last_trig <= 5u)
                 a7r3_log_hex("SDK_SFX_TRIG=", (unsigned long)last_trig);
-            if (sfx_should_trigger(g_sfx_mode, g_silent_shutter_on))
+            if (sfx_should_trigger(g_trigger_mode, g_trigger_eshut))
                 play_current_sound(0, last_trig);
         }
         if (g_skipped_mech_seq != last_mech) {
@@ -1506,6 +1538,8 @@ void a7r3_shutter_sfx_set_mode(int mode)
         mode = A7R3_SFX_MODE_OFF;
     g_sfx_mode = mode;
     a7r3_log_hex("SDK_SFX_MODE=", (unsigned long)(unsigned)mode);
+    if (g_sfx_installed)
+        refresh_eshutter_state();
     if (mode != A7R3_SFX_MODE_OFF) {
         g_prewarm_seq++;
         wake_sfx_worker();
