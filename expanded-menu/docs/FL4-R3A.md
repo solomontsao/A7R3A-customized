@@ -252,3 +252,11 @@ coord 钩子做 `rel × stock`；绝对矩阵（`flags=0`）走的还是原来�
 `kmod/fl4/build.cmd` 会同时产出正式与只读探针两个 `.ko`；本轮两个都通过
 `e_flags 05000000 -> 05000200` 修复，装载前请先用探针确认 5 个站点 MATCH。
 
+## 11. ABI v3 — LUT 细节 / PP Detail 移植（v2.3）
+
+- 新 FD：`A7R3_LUT_FD_DETAIL=0x7E61`，count 为操作（0 SET / 1 QUERY / 2 RESET），buf 为 32-bit 打包 word（7 字段各 4 bit：Level/Mode/VH/BW/Limit/Crisp/Hi；bits28..31=0）。
+- `A7r3LiveSnapshot.detail`（7B，偏移 460；snapshot 468B）；ABI 查询返回 3。
+- 新用户态 setters 通过 FD_DETAIL 下发；`sel > 0` 时写 av-cam PP Detail 状态 `0x64611836..3c`（Mode,Level,VH,BW,Limit,Crisp,Hi）与拷贝 `0x64326d70+0x1BE`、`0x64334bb0+0x1BE`；`sel == 0` 时恢复首次进入 LUT 前保存的 7 字节。
+- 逆向：写入 `0x63bd1d40`（request `+0x20..0x26` → state `+0x1be..0x1c4`）；候选消费者 `0x638793f8`/`0x638be950`；**YDET 是亮度检测，不是 Detail**。
+- STAT 新增一行：`a7r3_fl4: detail bits=... level=... mode=... vh=... bw=... limit=... crisp=... hi=... ovr=...`。
+- 风险：固定 A7R3A fw1.00 地址；直接覆写；其它 PP/固件未验。实测预览/JPEG/关闭恢复见根 `docs/VERIFICATION.md` v2.3。

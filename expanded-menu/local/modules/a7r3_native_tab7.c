@@ -106,7 +106,18 @@ extern volatile unsigned long g_a7r3a_res;
 #define PROC_ID_EXT_DCAL_CONTRAST    0x7f35
 #define PROC_ID_EXT_DCAL_GAMMA       0x7f36
 #define PROC_ID_EXT_DCAL_RESET       0x7f37
-#define PROC_ID_EXT_MAX              0x7f37
+/* V1.82: LUT Detail (PP Detail group).  The two style-3 rows (LUT细节 and
+ * 详细调节) share the submenu id; style-3 ids are only queried for grayout. */
+#define PROC_ID_EXT_LUTDETAIL_SUBMENU 0x7f38
+#define PROC_ID_EXT_LUTDETAIL_LEVEL   0x7f39
+#define PROC_ID_EXT_LUTDETAIL_MODE    0x7f3a
+#define PROC_ID_EXT_LUTDETAIL_VH      0x7f3b
+#define PROC_ID_EXT_LUTDETAIL_BW      0x7f3c
+#define PROC_ID_EXT_LUTDETAIL_LIMIT   0x7f3d
+#define PROC_ID_EXT_LUTDETAIL_CRISP   0x7f3e
+#define PROC_ID_EXT_LUTDETAIL_HI      0x7f3f
+#define PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU 0x7f40
+#define PROC_ID_EXT_MAX               0x7f40
 
 /* Custom synthetic string resource IDs */
 #define STR_SYN_BASE              0x7f010000u
@@ -264,11 +275,65 @@ extern volatile unsigned long g_a7r3a_res;
 #define STR_SYN_DCAL_PRESET_BASE  0x7f010220u /* 6 preset names */
 #define STR_SYN_DCAL_LVL_BASE     0x7f010240u /* 61 levels: -30..+30 */
 
+/* V1.82: LUT Detail menu strings.  DCAL's level labels end at 0x27c, so this
+ * block takes 0x280..0x2c3 and stays clear of the LUT row block (0x100..0x140),
+ * the strength/pack/PBE blocks and every other synthetic range. */
+#define STR_SYN_LUTDET_T          0x7f010280u
+#define STR_SYN_LUTDET_G          0x7f010281u
+#define STR_SYN_LUTDET_ADJ_T      0x7f010282u
+#define STR_SYN_LUTDET_ADJ_G      0x7f010283u
+#define STR_SYN_LUTDET_LEVEL_T    0x7f010284u
+#define STR_SYN_LUTDET_LEVEL_G    0x7f010285u
+#define STR_SYN_LUTDET_MODE_T     0x7f010286u
+#define STR_SYN_LUTDET_MODE_G     0x7f010287u
+#define STR_SYN_LUTDET_VH_T       0x7f010288u
+#define STR_SYN_LUTDET_VH_G       0x7f010289u
+#define STR_SYN_LUTDET_BW_T       0x7f01028au
+#define STR_SYN_LUTDET_BW_G       0x7f01028bu
+#define STR_SYN_LUTDET_LIMIT_T    0x7f01028cu
+#define STR_SYN_LUTDET_LIMIT_G    0x7f01028du
+#define STR_SYN_LUTDET_CRISP_T    0x7f01028eu
+#define STR_SYN_LUTDET_CRISP_G    0x7f01028fu
+#define STR_SYN_LUTDET_HI_T       0x7f010290u
+#define STR_SYN_LUTDET_HI_G       0x7f010291u
+
+#define STR_SYN_LUTDET_LEVEL_BASE 0x7f010294u /* 15: -7..+7 */
+#define STR_SYN_LUTDET_VH_BASE    0x7f0102a3u /* 5: -2..+2 */
+#define STR_SYN_LUTDET_MODE_BASE  0x7f0102a8u /* 2: 自动 / 手动 */
+#define STR_SYN_LUTDET_BW_BASE    0x7f0102aau /* 5: Type1..Type5 */
+#define STR_SYN_LUTDET_LIMIT_BASE 0x7f0102afu /* 8: 0..7 */
+#define STR_SYN_LUTDET_CRISP_BASE 0x7f0102b7u /* 8: 0..7 */
+#define STR_SYN_LUTDET_HI_BASE    0x7f0102bfu /* 5: 0..4 */
+
 static const char *const g_dcal_lvl_labels[61] = {
     "-30", "-29", "-28", "-27", "-26", "-25", "-24", "-23", "-22", "-21", "-20", "-19", "-18", "-17", "-16", "-15", "-14", "-13", "-12", "-11", "-10", "-9", "-8", "-7", "-6", "-5", "-4", "-3", "-2", "-1", "+0", "+1", "+2", "+3", "+4", "+5", "+6", "+7", "+8", "+9", "+10", "+11", "+12", "+13", "+14", "+15", "+16", "+17", "+18", "+19", "+20", "+21", "+22", "+23", "+24", "+25", "+26", "+27", "+28", "+29", "+30",
 };
 static const char *const g_dcal_preset_labels[6] = {
     "自定义", "D65 标准", "苹果 P3", "清晰冷白", "户外高对比", "低饱和"
+};
+
+/* LUT Detail option labels (all ranges are contiguous under their BASE id). */
+static const char *const g_lutdet_level_labels[15] = {
+    "-7", "-6", "-5", "-4", "-3", "-2", "-1", "0",
+    "+1", "+2", "+3", "+4", "+5", "+6", "+7"
+};
+static const char *const g_lutdet_vh_labels[5] = {
+    "-2", "-1", "0", "+1", "+2"
+};
+static const char *const g_lutdet_mode_labels[2] = {
+    "自动", "手动"
+};
+static const char *const g_lutdet_bw_labels[5] = {
+    "Type1", "Type2", "Type3", "Type4", "Type5"
+};
+static const char *const g_lutdet_limit_labels[8] = {
+    "0", "1", "2", "3", "4", "5", "6", "7"
+};
+static const char *const g_lutdet_crisp_labels[8] = {
+    "0", "1", "2", "3", "4", "5", "6", "7"
+};
+static const char *const g_lutdet_hi_labels[5] = {
+    "0", "1", "2", "3", "4"
 };
 
 /* Exact 40-byte A7R3 CmnViewSettingNode layout */
@@ -478,6 +543,9 @@ DECL_SUBMENU_ITEM(g_sub_mask_root, STR_SYN_MASK_T, STR_SYN_MASK_G, PROC_ID_EXT_M
 DECL_SUBMENU_ITEM(g_sub_sfx_root, STR_SYN_SFX_SUB_T, STR_SYN_SFX_SUB_G, PROC_ID_EXT_SFX_SUBMENU)
 DECL_SUBMENU_ITEM(g_sub_lut_root, STR_SYN_LUT_SUB_T, STR_SYN_LUT_SUB_G, PROC_ID_EXT_LUT_SUBMENU)
 DECL_SUBMENU_ITEM(g_sub_dcal_root, STR_SYN_DCAL_SUB_T, STR_SYN_DCAL_SUB_G, PROC_ID_EXT_DCAL_SUBMENU)
+/* V1.82: LUT 细节 submenu and its nested 详细调节 submenu (both one page). */
+DECL_SUBMENU_ITEM(g_sub_lut_detail_root, STR_SYN_LUTDET_T, STR_SYN_LUTDET_G, PROC_ID_EXT_LUTDETAIL_SUBMENU)
+DECL_SUBMENU_ITEM(g_sub_lut_detail_adj_root, STR_SYN_LUTDET_ADJ_T, STR_SYN_LUTDET_ADJ_G, PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU)
 
 /* V1.81: screen calibration rows (menu pages 1/2) */
 DECL_TOGGLE_ITEM(g_dcal_enable, STR_SYN_DCAL_ENABLE_T, STR_SYN_DCAL_ENABLE_G, PROC_ID_EXT_DCAL_ENABLE)
@@ -498,6 +566,15 @@ DECL_TOGGLE_ITEM(g_p3_lut_hi,   STR_SYN_LUT_HI_T,   STR_SYN_LUT_HI_G,   PROC_ID_
 DECL_TOGGLE_ITEM(g_p3_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_EXT_LUT_SH)
 DECL_TOGGLE_ITEM(g_p3_lut_fade, STR_SYN_LUT_FADE_T, STR_SYN_LUT_FADE_G, PROC_ID_EXT_LUT_FADE)
 DECL_TOGGLE_ITEM(g_p3_lut_scan, STR_SYN_LUT_SCAN_T, STR_SYN_LUT_SCAN_G, PROC_ID_EXT_LUT_RESCAN)
+
+/* V1.82: LUT Detail value rows (all style 0: Enter opens the option popup). */
+DECL_TOGGLE_ITEM(g_lutdet_level, STR_SYN_LUTDET_LEVEL_T, STR_SYN_LUTDET_LEVEL_G, PROC_ID_EXT_LUTDETAIL_LEVEL)
+DECL_TOGGLE_ITEM(g_lutdet_mode,  STR_SYN_LUTDET_MODE_T,  STR_SYN_LUTDET_MODE_G,  PROC_ID_EXT_LUTDETAIL_MODE)
+DECL_TOGGLE_ITEM(g_lutdet_vh,    STR_SYN_LUTDET_VH_T,    STR_SYN_LUTDET_VH_G,    PROC_ID_EXT_LUTDETAIL_VH)
+DECL_TOGGLE_ITEM(g_lutdet_bw,    STR_SYN_LUTDET_BW_T,    STR_SYN_LUTDET_BW_G,    PROC_ID_EXT_LUTDETAIL_BW)
+DECL_TOGGLE_ITEM(g_lutdet_limit, STR_SYN_LUTDET_LIMIT_T, STR_SYN_LUTDET_LIMIT_G, PROC_ID_EXT_LUTDETAIL_LIMIT)
+DECL_TOGGLE_ITEM(g_lutdet_crisp, STR_SYN_LUTDET_CRISP_T, STR_SYN_LUTDET_CRISP_G, PROC_ID_EXT_LUTDETAIL_CRISP)
+DECL_TOGGLE_ITEM(g_lutdet_hi,    STR_SYN_LUTDET_HI_T,    STR_SYN_LUTDET_HI_G,    PROC_ID_EXT_LUTDETAIL_HI)
 
 /* V1.50: live-view LUT sidebar rows (sub-menu page 1) */
 DECL_EXEC_ITEM  (g_lutv_open, STR_SYN_LUTVIEW_OPEN_T, STR_SYN_LUTVIEW_OPEN_G, PROC_ID_EXT_LUTVIEW_OPEN)
@@ -728,9 +805,10 @@ static struct cmn_setting_node g_sub_mask_page;
 static void *g_sub_mask_page_ptrs[1] = { &g_sub_mask_page };
 
 /* 第 3 页：LUT 四项（子菜单 / SD 卡包 / 风格 / 刷新） */
-static struct cmn_setting_node g_p3_nodes[5];
-static void *g_p3_ptrs[5] = {
-    &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2], &g_p3_nodes[3], &g_p3_nodes[4]
+static struct cmn_setting_node g_p3_nodes[6];
+static void *g_p3_ptrs[6] = {
+    &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2], &g_p3_nodes[3],
+    &g_p3_nodes[4], &g_p3_nodes[5]
 };
 
 /* V1.81: display calibration sub-menu (2 pages, 4 rows each) */
@@ -761,9 +839,12 @@ static void *g_sub_lut_ptrs[6] = {
     &g_sub_lut_nodes[0], &g_sub_lut_nodes[1], &g_sub_lut_nodes[2],
     &g_sub_lut_nodes[3], &g_sub_lut_nodes[4], &g_sub_lut_nodes[5]
 };
-/* V1.50: the LUT sub-menu is 2 pages, matching upstream v3.1:
- *   page 1 = live-view sidebar settings (open / shortcut / side / S1 exit)
+/* V1.50/V1.82: the LUT sub-menu is 2 pages:
+ *   page 1 = live-view sidebar settings (open / shortcut / side / S1 exit) +
+ *            LUT细节 (5th row; page 2 is already full with six rows)
  *   page 2 = the six tone/colour parameters */
+static struct cmn_setting_node g_sub_lut_detail_root;
+static struct cmn_setting_node g_sub_lut_detail_adj_root;
 static struct cmn_setting_node g_sub_lut_p1_nodes[4];
 static void *g_sub_lut_p1_ptrs[4] = {
     &g_sub_lut_p1_nodes[0], &g_sub_lut_p1_nodes[1],
@@ -771,6 +852,45 @@ static void *g_sub_lut_p1_ptrs[4] = {
 };
 static struct cmn_setting_node g_sub_lut_pages[2];
 static void *g_sub_lut_page_ptrs[2] = { &g_sub_lut_pages[0], &g_sub_lut_pages[1] };
+
+/* V1.82: LUT Detail menus.  One 48-slot option arena covers:
+ *   Level 15, Mode 2, V/H 5, B/W 5, Limit 8, Crispening 8, Hi-Light 5.
+ * "LUT细节" is one page with two rows (level + 详细调节); "详细调节" is one
+ * page with the six fields in the order required by PP Detail. */
+enum {
+    LUTDET_OPT_LEVEL = 0,
+    LUTDET_OPT_MODE  = 15,
+    LUTDET_OPT_VH    = 17,
+    LUTDET_OPT_BW    = 22,
+    LUTDET_OPT_LIMIT = 27,
+    LUTDET_OPT_CRISP = 35,
+    LUTDET_OPT_HI    = 43,
+    LUTDET_OPT_COUNT = 48
+};
+static struct cmn_setting_prop_rec g_lutdet_opt_recs[LUTDET_OPT_COUNT][8];
+static struct cmn_setting_props g_lutdet_opt_props[LUTDET_OPT_COUNT];
+static struct cmn_setting_node g_lutdet_opt_nodes[LUTDET_OPT_COUNT];
+static void *g_lutdet_opt_ptrs[LUTDET_OPT_COUNT];
+
+static struct cmn_setting_node g_lutdet_level_row;
+static struct cmn_setting_node g_lutdet_mode_row;
+static struct cmn_setting_node g_lutdet_vh_row;
+static struct cmn_setting_node g_lutdet_bw_row;
+static struct cmn_setting_node g_lutdet_limit_row;
+static struct cmn_setting_node g_lutdet_crisp_row;
+static struct cmn_setting_node g_lutdet_hi_row;
+
+static struct cmn_setting_node g_sub_lut_detail_page;
+static struct cmn_setting_node g_sub_lut_detail_adj_page;
+static void *g_sub_lut_detail_page_ptrs[2] = { &g_sub_lut_detail_page, &g_sub_lut_detail_adj_page };
+static void *g_sub_lut_detail_row_ptrs[4] = {
+    &g_lutdet_level_row, &g_lutdet_mode_row, &g_lutdet_vh_row, &g_lutdet_bw_row
+};
+
+static void *g_sub_lut_detail_adj_page_ptrs[1] = { &g_sub_lut_detail_adj_page };
+static void *g_sub_lut_detail_field_ptrs[3] = {
+    &g_lutdet_limit_row, &g_lutdet_crisp_row, &g_lutdet_hi_row
+};
 
 /* Option tables for the sidebar settings rows. */
 static struct cmn_setting_prop_rec g_lutv_keyopt_recs[7][8];
@@ -933,6 +1053,50 @@ static void build_native_tree_nodes(unsigned node_vptr)
                        g_lutv_sideopt_nodes, g_lutv_sideopt_ptrs,
                        2u, STR_SYN_LUTVIEW_SIDE_BASE, STR_SYN_LUTVIEW_SIDE_G);
 
+    /* V1.82: LUT Detail option tables (Level/Mode/VH/BW/Limit/Crisp/Hi). */
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_LEVEL],
+                       &g_lutdet_opt_props[LUTDET_OPT_LEVEL],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_LEVEL],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_LEVEL],
+                       15u, STR_SYN_LUTDET_LEVEL_BASE, STR_SYN_LUTDET_LEVEL_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_MODE],
+                       &g_lutdet_opt_props[LUTDET_OPT_MODE],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_MODE],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_MODE],
+                       2u, STR_SYN_LUTDET_MODE_BASE, STR_SYN_LUTDET_MODE_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_VH],
+                       &g_lutdet_opt_props[LUTDET_OPT_VH],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_VH],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_VH],
+                       5u, STR_SYN_LUTDET_VH_BASE, STR_SYN_LUTDET_VH_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_BW],
+                       &g_lutdet_opt_props[LUTDET_OPT_BW],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_BW],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_BW],
+                       5u, STR_SYN_LUTDET_BW_BASE, STR_SYN_LUTDET_BW_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_LIMIT],
+                       &g_lutdet_opt_props[LUTDET_OPT_LIMIT],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_LIMIT],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_LIMIT],
+                       8u, STR_SYN_LUTDET_LIMIT_BASE, STR_SYN_LUTDET_LIMIT_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_CRISP],
+                       &g_lutdet_opt_props[LUTDET_OPT_CRISP],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_CRISP],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_CRISP],
+                       8u, STR_SYN_LUTDET_CRISP_BASE, STR_SYN_LUTDET_CRISP_G);
+    init_seq_opt_table(node_vptr,
+                       &g_lutdet_opt_recs[LUTDET_OPT_HI],
+                       &g_lutdet_opt_props[LUTDET_OPT_HI],
+                       &g_lutdet_opt_nodes[LUTDET_OPT_HI],
+                       &g_lutdet_opt_ptrs[LUTDET_OPT_HI],
+                       5u, STR_SYN_LUTDET_HI_BASE, STR_SYN_LUTDET_HI_G);
+
     /* V1.81: screen calibration option tables */
     init_seq_opt_table(node_vptr, g_dcal_preset_opt_recs, g_dcal_preset_opt_props,
                        g_dcal_preset_opt_nodes, g_dcal_preset_opt_ptrs,
@@ -982,6 +1146,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_p3_nodes[2], node_vptr, g_lut_opt_ptrs, A7R3_LUT_MAX_TOTAL, &g_p3_lut_sel_props);
     zero_node(&g_p3_nodes[3], node_vptr, g_lut_scan_opt_ptrs, 2, &g_p3_lut_scan_props);
     zero_node(&g_p3_nodes[4], node_vptr, g_sub_dcal_page_ptrs, 2, &g_sub_dcal_root_props);
+    zero_node(&g_p3_nodes[5], node_vptr, g_sub_lut_detail_page_ptrs, 2, &g_sub_lut_detail_root_props);
 
     /* V1.81: screen calibration sub-menu pages */
     zero_node(&g_sub_dcal_p1_nodes[0], node_vptr, g_dcal_enable_ptrs, 2, &g_dcal_enable_props);
@@ -1011,7 +1176,21 @@ static void build_native_tree_nodes(unsigned node_vptr)
     zero_node(&g_sub_lut_nodes[5], node_vptr, g_lut_fade_ptrs, 10, &g_p3_lut_fade_props);
     zero_node(&g_sub_lut_pages[1], node_vptr, g_sub_lut_ptrs, 6, &g_subpage_props);
 
-    /* V1.50: sub-menu page 1 — live-view sidebar settings */
+    /* V1.82: LUT Detail — one-page submenus and six-field page. */
+    zero_node(&g_lutdet_level_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_LEVEL], 15, &g_lutdet_level_props);
+    zero_node(&g_lutdet_mode_row,  node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_MODE],   2, &g_lutdet_mode_props);
+    zero_node(&g_lutdet_vh_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_VH],     5, &g_lutdet_vh_props);
+    zero_node(&g_lutdet_bw_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_BW],     5, &g_lutdet_bw_props);
+    zero_node(&g_lutdet_limit_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_LIMIT],  8, &g_lutdet_limit_props);
+    zero_node(&g_lutdet_crisp_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_CRISP],  8, &g_lutdet_crisp_props);
+    zero_node(&g_lutdet_hi_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_HI],     5, &g_lutdet_hi_props);
+
+    zero_node(&g_sub_lut_detail_page, node_vptr, g_sub_lut_detail_row_ptrs, 4, &g_subpage_props);
+    zero_node(&g_sub_lut_detail_adj_page, node_vptr, g_sub_lut_detail_field_ptrs, 3, &g_subpage_props);
+    zero_node(&g_sub_lut_detail_adj_root, node_vptr, g_sub_lut_detail_adj_page_ptrs, 1, &g_sub_lut_detail_adj_root_props);
+    zero_node(&g_sub_lut_detail_root, node_vptr, g_sub_lut_detail_page_ptrs, 2, &g_sub_lut_detail_root_props);
+
+    /* V1.50/V1.82: sub-menu page 1 — live-view sidebar settings + LUT细节 */
     zero_node(&g_lutv_s1_nodes[0], node_vptr, NULL, 0, &g_opt_on_lutv_s1_props);
     zero_node(&g_lutv_s1_nodes[1], node_vptr, NULL, 0, &g_opt_off_lutv_s1_props);
     zero_node(&g_sub_lut_p1_nodes[0], node_vptr, NULL,                  0, &g_lutv_open_props);
@@ -1022,7 +1201,7 @@ static void build_native_tree_nodes(unsigned node_vptr)
 
     zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
     zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
-    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 5, &g_page3_props);
+    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
 
     zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 3, &g_tab7_props);
 }
@@ -1104,6 +1283,15 @@ static void format_lut_scan_strings(int cnt)
     }
 }
 
+/* V1.82: LUT Detail is a LUT-dependent adjustment: "LUT off" means no look
+ * selected (get_selected() == 0), NOT merely "module installed".  a7r3_lut_is_ready()
+ * stays true after install even when no look is selected. */
+static int lut_detail_is_available(void)
+{
+    return a7r3_lut_is_ready() && a7r3_lut_get_selected() > 0 &&
+           a7r3_lut_get_abi() >= 3;
+}
+
 static const char *lookup_synthetic_utf8(unsigned res_id)
 {
     /* ABI v2: 20 steps, 10%..200% (was 10 entries while the range check and the
@@ -1146,6 +1334,20 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
         return g_dcal_preset_labels[res_id - STR_SYN_DCAL_PRESET_BASE];
     if (res_id >= STR_SYN_DCAL_LVL_BASE && res_id < STR_SYN_DCAL_LVL_BASE + A7R3_DCAL_SLIDER_STEPS)
         return g_dcal_lvl_labels[res_id - STR_SYN_DCAL_LVL_BASE];
+    if (res_id >= STR_SYN_LUTDET_LEVEL_BASE && res_id < STR_SYN_LUTDET_LEVEL_BASE + 15u)
+        return g_lutdet_level_labels[res_id - STR_SYN_LUTDET_LEVEL_BASE];
+    if (res_id >= STR_SYN_LUTDET_VH_BASE && res_id < STR_SYN_LUTDET_VH_BASE + 5u)
+        return g_lutdet_vh_labels[res_id - STR_SYN_LUTDET_VH_BASE];
+    if (res_id >= STR_SYN_LUTDET_MODE_BASE && res_id < STR_SYN_LUTDET_MODE_BASE + 2u)
+        return g_lutdet_mode_labels[res_id - STR_SYN_LUTDET_MODE_BASE];
+    if (res_id >= STR_SYN_LUTDET_BW_BASE && res_id < STR_SYN_LUTDET_BW_BASE + 5u)
+        return g_lutdet_bw_labels[res_id - STR_SYN_LUTDET_BW_BASE];
+    if (res_id >= STR_SYN_LUTDET_LIMIT_BASE && res_id < STR_SYN_LUTDET_LIMIT_BASE + 8u)
+        return g_lutdet_limit_labels[res_id - STR_SYN_LUTDET_LIMIT_BASE];
+    if (res_id >= STR_SYN_LUTDET_CRISP_BASE && res_id < STR_SYN_LUTDET_CRISP_BASE + 8u)
+        return g_lutdet_crisp_labels[res_id - STR_SYN_LUTDET_CRISP_BASE];
+    if (res_id >= STR_SYN_LUTDET_HI_BASE && res_id < STR_SYN_LUTDET_HI_BASE + 5u)
+        return g_lutdet_hi_labels[res_id - STR_SYN_LUTDET_HI_BASE];
 
     switch (res_id) {
     case STR_SYN_TAB_TITLE:   return "拓展菜单";
@@ -1314,13 +1516,37 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
     case STR_SYN_PBWAVE_GREEN: return "绿色";
     case STR_SYN_PBWAVE_WHITE: return "白色";
     case STR_SYN_RESET_T:     return "恢复全部默认设置";
-    case STR_SYN_RESET_G:     return "弹窗确认后，把增强开关、LUT 参数与 UI 加速恢复默认";
+    case STR_SYN_RESET_G:     return "弹窗确认后，把增强开关、LUT 参数与细节、UI 加速恢复默认";
     case STR_SYN_RESET_NO:    return "取消";
     case STR_SYN_RESET_OK:    return "确定恢复全部默认";
     case STR_SYN_SFX_SUB_T:   return "快门音效设置";
     case STR_SYN_SFX_SUB_G:   return "进入二级菜单设置自定义快门音开关、音效选择、音量、试听与扫描";
     case STR_SYN_LUT_SUB_T:   return "LUT 参数调整";
     case STR_SYN_LUT_SUB_G:   return "进入二级菜单调节 LUT 强度、对比度、饱和度、高光、阴影与褪色";
+    /* V1.82: LUT Detail (PP Detail group). */
+    case STR_SYN_LUTDET_T:     return "LUT细节";
+    case STR_SYN_LUTDET_G:
+        if (!a7r3_lut_is_ready())
+            return "LUT 模块未就绪，当前不可用";
+        if (a7r3_lut_get_selected() <= 0)
+            return "LUT 已关闭，LUT 细节不可调；请先启用一个 LUT";
+        return "第 1 页调节细节等级；翻到第 2 页设置完整 PP Detail 参数";
+    case STR_SYN_LUTDET_ADJ_T: return "详细调节";
+    case STR_SYN_LUTDET_ADJ_G: return "PP Detail 六级调节：模式、V/H 平衡、B/W 平衡、限制、Crispening、高亮细节";
+    case STR_SYN_LUTDET_LEVEL_T: return "细节等级";
+    case STR_SYN_LUTDET_LEVEL_G: return "调整 LUT 的细节强度（-7 至 +7）";
+    case STR_SYN_LUTDET_MODE_T:  return "模式";
+    case STR_SYN_LUTDET_MODE_G:  return "自动：自动优化细节；手动：手动设定细节";
+    case STR_SYN_LUTDET_VH_T:    return "V/H 平衡";
+    case STR_SYN_LUTDET_VH_G:    return "负值偏向垂直（V），正值偏向水平（H）（-2 至 +2）";
+    case STR_SYN_LUTDET_BW_T:    return "B/W 平衡";
+    case STR_SYN_LUTDET_BW_G:    return "选择下方 DETAIL（B）与上方 DETAIL（W）的平衡（Type1 至 Type5）";
+    case STR_SYN_LUTDET_LIMIT_T: return "限制";
+    case STR_SYN_LUTDET_LIMIT_G: return "设定细节的限制等级（0 至 7，数值越高越不易受限）";
+    case STR_SYN_LUTDET_CRISP_T: return "Crispening";
+    case STR_SYN_LUTDET_CRISP_G: return "设定勾边清晰化等级（0 至 7）";
+    case STR_SYN_LUTDET_HI_T:    return "高亮细节";
+    case STR_SYN_LUTDET_HI_G:    return "设定高亮度区域的细节等级（0 至 4）";
     /* V1.81: screen calibration */
     case STR_SYN_DCAL_SUB_T:  return "屏幕校色";
     case STR_SYN_DCAL_SUB_G:  return "纯内存调节机背 LCD/EVF；切屏自动重施，不改 JPG/RAW";
@@ -1497,6 +1723,12 @@ static int is_lut_proc(int proc_id)
            proc_id == PROC_ID_EXT_LUT_HI || proc_id == PROC_ID_EXT_LUT_SH;
 }
 
+static int is_lut_detail_proc(int proc_id)
+{
+    return proc_id >= PROC_ID_EXT_LUTDETAIL_SUBMENU &&
+           proc_id <= PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU;
+}
+
 static int is_lutview_proc(int proc_id)
 {
     return proc_id >= PROC_ID_EXT_LUTVIEW_OPEN && proc_id <= PROC_ID_EXT_LUTVIEW_S1;
@@ -1589,6 +1821,27 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
             return 1;
         case PROC_ID_EXT_LUT_FADE:
             *out_val = a7r3_lut_get_fade();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_LEVEL:
+            *out_val = a7r3_lut_detail_get_level();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_MODE:
+            *out_val = a7r3_lut_detail_get_mode();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_VH:
+            *out_val = a7r3_lut_detail_get_vh();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_BW:
+            *out_val = a7r3_lut_detail_get_bw();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_LIMIT:
+            *out_val = a7r3_lut_detail_get_limit();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_CRISP:
+            *out_val = a7r3_lut_detail_get_crisp();
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_HI:
+            *out_val = a7r3_lut_detail_get_hi();
             return 1;
         case PROC_ID_EXT_LUT_RESCAN:
             *out_val = 0;
@@ -1729,6 +1982,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
         case PROC_ID_EXT_LUT_FADE:
             a7r3_lut_set_fade(val);
             return 1;
+        case PROC_ID_EXT_LUTDETAIL_LEVEL:
+            a7r3_lut_detail_set_level(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_MODE:
+            a7r3_lut_detail_set_mode(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_VH:
+            a7r3_lut_detail_set_vh(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_BW:
+            a7r3_lut_detail_set_bw(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_LIMIT:
+            a7r3_lut_detail_set_limit(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_CRISP:
+            a7r3_lut_detail_set_crisp(val);
+            return 1;
+        case PROC_ID_EXT_LUTDETAIL_HI:
+            a7r3_lut_detail_set_hi(val);
+            return 1;
         case PROC_ID_EXT_LUT_RESCAN:
             return 1;
         case PROC_ID_EXT_LUTVIEW_OPEN:
@@ -1778,6 +2052,9 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
         return 1;
     if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
         return 1;
+    /* V1.82: LUT Detail is only usable while a LUT is actually selected. */
+    if (is_lut_detail_proc(proc_id) && !lut_detail_is_available())
+        return 1;
     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
         return 1;
     if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
@@ -1802,6 +2079,9 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
     if (proc_id == PROC_ID_EXT_DUAL_HUD && !a7r3_dual_hud_has_payload())
         return 1;
     if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
+        return 1;
+    /* V1.82: LUT Detail is only usable while a LUT is actually selected. */
+    if (is_lut_detail_proc(proc_id) && !lut_detail_is_available())
         return 1;
     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
         return 1;

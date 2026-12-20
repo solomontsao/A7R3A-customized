@@ -18,8 +18,9 @@ int  a7r3_lut_count(void);
 const char *a7r3_lut_get_name(int idx);
 
 /* Kernel ABI version seen by the UI: 1 = 10-step strength (V1.40 kernel),
- * 2 = 20-step strength + per-look matrix flags (V1.50 kernel). */
-#define A7R3_LUT_ABI_CURRENT 2
+ * 2 = 20-step strength + per-look matrix flags (V1.50 kernel),
+ * 3 = LUT Detail transport (FD_DETAIL, ABI v3). */
+#define A7R3_LUT_ABI_CURRENT 3
 int  a7r3_lut_get_abi(void);
 /* Highest strength index accepted by the loaded kernel (9 = 100%, 19 = 200%). */
 int  a7r3_lut_strength_max(void);
@@ -54,6 +55,25 @@ int  a7r3_lut_is_mono(int idx);
 
 int  a7r3_lut_get_fade(void);       /* 0..9 -> 0..9 */
 void a7r3_lut_set_fade(int idx);
+
+/* LUT Detail (PP Detail group).  Getters/setters use UI option indices:
+ * level 0..14 => -7..+7, mode 0=Auto 1=Manual, vh 0..4 => -2..+2,
+ * bw 0..4 => Type1..Type5, limit/crisp 0..7, hi 0..4. */
+int  a7r3_lut_detail_get_level(void);
+void a7r3_lut_detail_set_level(int idx);
+int  a7r3_lut_detail_get_mode(void);
+void a7r3_lut_detail_set_mode(int idx);
+int  a7r3_lut_detail_get_vh(void);
+void a7r3_lut_detail_set_vh(int idx);
+int  a7r3_lut_detail_get_bw(void);
+void a7r3_lut_detail_set_bw(int idx);
+int  a7r3_lut_detail_get_limit(void);
+void a7r3_lut_detail_set_limit(int idx);
+int  a7r3_lut_detail_get_crisp(void);
+void a7r3_lut_detail_set_crisp(int idx);
+int  a7r3_lut_detail_get_hi(void);
+void a7r3_lut_detail_set_hi(int idx);
+void a7r3_lut_detail_reset(void);
 
 /* Synchronously scan SD /LUT & /ZVC (plus /tmp_bt/a7r3_looks.bin fallback).
  * Returns number of loaded looks (>= 0), or -1 if a7r3_fl4.ko is not loaded. */

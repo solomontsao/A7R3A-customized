@@ -41,6 +41,17 @@ GLYPHS = [
     ("LV_GLYPH_SHADOW",     "阴影",              13),
     ("LV_GLYPH_FADE",       "褪色",              13),
     ("LV_GLYPH_HINT",       "OK确认  MENU取消",   11),
+    # LUT Detail glyphs (generated on macOS with PingFang SC Medium; when the
+    # OFL Source Han font is available, regenerate them with it for consistency).
+    ("LV_GLYPH_LUT_DETAIL", "LUT细节",         13),
+    ("LV_GLYPH_DET_LEVEL",  "细节等级",        13),
+    ("LV_GLYPH_DET_MODE",   "模式",            13),
+    ("LV_GLYPH_DET_VH",     "V/H 平衡",        13),
+    ("LV_GLYPH_DET_BW",     "B/W 平衡",        13),
+    ("LV_GLYPH_DET_LIMIT",  "限制",            13),
+    ("LV_GLYPH_DET_CRISP",  "清晰化",          13),
+    ("LV_GLYPH_DET_HI",     "高亮细节",        13),
+    ("LV_GLYPH_DET_HINT",   "OK确认  MENU返回", 11),
 ]
 
 

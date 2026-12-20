@@ -40,6 +40,13 @@
 #define SITE_PHOTOA  0x63B7ABE2u
 #define SITE_PHOTOB  0x63B7CFF6u
 
+/* A7R3A fw1.00 av-cam PP Detail state (analysis: 0x64611836..3c, order
+ * Mode, Level, VH, BW, Limit, Crisp, Hi).  These are kernel-module VAs
+ * (written via probe_kernel_write), not process memory. */
+#define A7CAM_DETAIL_STATE    0x64611836u
+#define A7CAM_DETAIL_COPY_A   (0x64326D70u + 0x1BEu)
+#define A7CAM_DETAIL_COPY_B   (0x64334BB0u + 0x1BEu)
+
 #define SITE_COUNT   5u
 
 #define NR_WRITE     4u          /* __NR_write on ARM EABI */
@@ -83,6 +90,13 @@ static uint32_t staging_count;
 static uint32_t staged_n;
 static uint8_t staged_seen[A7R3_LUT_MAX_DYN_LOOKS];
 static A7r3LookAdjust adjust = { 0, 0, 0, 0, 0, 10 };
+static A7r3Detail detail = { 0, 0, 0, 2, 7, 0, 0 };
+static uint8_t detail_saved_state[7];
+static uint8_t detail_saved_a[7];
+static uint8_t detail_saved_b[7];
+static int detail_saved_valid;
+static int detail_override_active;
+static int detail_supported;
 
 /* One scaled 5x9x9 grid per published generation (double buffered, indexed by
  * the generation parity) so a hook still copying the previous generation is
@@ -178,6 +192,18 @@ static void *kmem_zero(void *dst, unsigned long n)
     return dst;
 }
 
+/* System-clang non-PIC build may emit this freestanding helper for struct copies. */
+__attribute__((used))
+void *__aeabi_memcpy(void *dst, const void *src, unsigned int n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    unsigned int i;
+    for (i = 0u; i < n; i++)
+        d[i] = s[i];
+    return dst;
+}
+
 static inline void dmb_ish(void)
 {
     __asm__ volatile("dmb ish" ::: "memory");
@@ -223,6 +249,111 @@ static int safe_read(void *dst, const void *src, unsigned int n)
     return 0;
 }
 #endif
+
+/* ABI v3 LUT Detail test path: write the seven PP Detail state bytes (and the
+ * two av-cam consumer copy blocks) at the addresses discovered in
+ * LT-DETAIL-RE.  All writes go through safe_write() (probe_kernel_write).
+ * State order is Mode,Level,VH,BW,Limit,Crisp,Hi; byte values are the raw
+ * signed/unsigned camera-domain values (not UI indices). */
+static void detail_pack_state(const A7r3Detail *d, uint8_t out[7])
+{
+    out[0] = d->mode;
+    out[1] = (uint8_t)d->level;
+    out[2] = (uint8_t)d->vh;
+    out[3] = d->bw;
+    out[4] = d->limit;
+    out[5] = d->crisp;
+    out[6] = d->hi;
+}
+
+static int detail_read_at(unsigned long addr, uint8_t out[7])
+{
+    if (!fn_probe_kernel_read)
+        return -1;
+    return (int)fn_probe_kernel_read(out, (const void *)(uintptr_t)addr, 7u);
+}
+
+/* Gate the fixed A7R3A fw1.00 addresses: writer and the two candidates must
+ * still have their known leading bytes, and the state/copies must be readable.
+ * This keeps a partial-hook / other-firmware av-cam from receiving raw state
+ * writes. */
+static int detail_probe_support(void)
+{
+    static const unsigned char w[12] = {
+        0x2d,0xe9,0xf0,0x4f,0xb9,0xb0,0xa5,0x4c,0x42,0x7a,0x7c,0x44
+    };
+    static const unsigned char a[12] = {
+        0x70,0xb5,0x0d,0x46,0xdf,0xf8,0x74,0x4d,0x16,0x46,0x7c,0x44
+    };
+    static const unsigned char b[12] = {
+        0x38,0xb5,0x04,0x46,0x0d,0x46,0xff,0xf7,0xf5,0xff,0x01,0x23
+    };
+    unsigned char t[12];
+    unsigned char x[7];
+
+    if (!fn_probe_kernel_read)
+        return 0;
+    if (fn_probe_kernel_read(t, (const void *)(uintptr_t)0x63bd1d40u, 12u) != 0 ||
+        !bytes_equal(t, w, 12u))
+        return 0;
+    if (fn_probe_kernel_read(t, (const void *)(uintptr_t)0x638793f8u, 12u) != 0 ||
+        !bytes_equal(t, a, 12u))
+        return 0;
+    if (fn_probe_kernel_read(t, (const void *)(uintptr_t)0x638be950u, 12u) != 0 ||
+        !bytes_equal(t, b, 12u))
+        return 0;
+    if (detail_read_at(A7CAM_DETAIL_STATE, x) != 0 ||
+        detail_read_at(A7CAM_DETAIL_COPY_A, x) != 0 ||
+        detail_read_at(A7CAM_DETAIL_COPY_B, x) != 0)
+        return 0;
+    return 1;
+}
+
+static int detail_apply_state(const A7r3Detail *d)
+{
+    uint8_t bytes[7];
+    int a, b, c;
+
+    if (!detail_supported || !fn_probe_kernel_write)
+        return -1;
+    detail_pack_state(d, bytes);
+    if (!detail_override_active) {
+        if (detail_read_at(A7CAM_DETAIL_STATE, detail_saved_state) != 0 ||
+            detail_read_at(A7CAM_DETAIL_COPY_A, detail_saved_a) != 0 ||
+            detail_read_at(A7CAM_DETAIL_COPY_B, detail_saved_b) != 0) {
+            detail_saved_valid = 0;
+            return -1;
+        }
+        detail_saved_valid = 1;
+    }
+    a = safe_write((void *)(uintptr_t)A7CAM_DETAIL_STATE, bytes, 7u);
+    b = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_A, bytes, 7u);
+    c = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_B, bytes, 7u);
+    if (a == 0 && b == 0 && c == 0) {
+        detail_override_active = 1;
+        return 0;
+    }
+    return -1;
+}
+
+static void detail_restore_state(void)
+{
+    int a, b, c;
+
+    if (!detail_override_active)
+        return;
+    if (!detail_saved_valid) {
+        detail_override_active = 0;
+        return;
+    }
+    a = safe_write((void *)(uintptr_t)A7CAM_DETAIL_STATE, detail_saved_state, 7u);
+    b = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_A, detail_saved_a, 7u);
+    c = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_B, detail_saved_b, 7u);
+    if (a == 0 && b == 0 && c == 0) {
+        detail_override_active = 0;
+        detail_saved_valid = 0;   /* re-baseline next inactive->active transition */
+    }
+}
 
 /* ------------------------------------------------------------------ */
 /* snapshot (seqlock)                                                 */
@@ -392,6 +523,11 @@ static void publish(uint32_t sel, uint32_t mask)
         out->gamma[i] = y;
         prev = y;
     }
+    out->detail = detail;
+    if (sel == 0u)
+        detail_restore_state();
+    else if (detail_supported)
+        (void)detail_apply_state(&detail);
     dmb_ish();
     generation = next;
 }
@@ -1148,6 +1284,7 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
     uint32_t mask = snapshots[generation & 1u].mask;
     uint32_t packed = (uint32_t)(uintptr_t)buf;
     A7r3LookAdjust next = adjust;
+    A7r3Detail next_detail = detail;
 
     if (fd == A7R3_LUT_FD_LOAD || fd == A7R3_LUT_FD_CATALOG) {
         if (!fn_capable || !fn_capable(21)) /* CAP_SYS_ADMIN */
@@ -1211,6 +1348,20 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
             return -22;
         mask = (uint32_t)count;
         break;
+    case A7R3_LUT_FD_DETAIL:
+        if (count == A7R3_DETAIL_CMD_QUERY)
+            return (long)a7r3_lut_pack_detail(detail);
+        if (count == A7R3_DETAIL_CMD_SET) {
+            if (!a7r3_lut_detail_valid(packed))
+                return -22;
+            next_detail = a7r3_lut_unpack_detail(packed);
+            break;
+        }
+        if (count == A7R3_DETAIL_CMD_RESET) {
+            next_detail = a7r3_lut_detail_default();
+            break;
+        }
+        return -22;
     case A7R3_LUT_FD_STAT:
         bulb14_note_state();
         printk("a7r3_fl4: gen=%u sel=%u mask=%x str=%u cat=%u en=%d%d%d%d%d app=%u,%u byp=%u,%u pp=%u bulb=%d staple=%d hits=%u,%u\n",
@@ -1237,6 +1388,21 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
                    obs_photo_seg[0], obs_photo_seg[1], obs_photo_seg[2],
                    obs_photo_seg[3], obs_photo_seg[4], obs_photo_seg[5],
                    obs_photo_seg[6], obs_photo_seg[7], obs_photo_seg[8]);
+        printk("a7r3_fl4: detail bits=%08x level=%d mode=%u vh=%d bw=%u limit=%u crisp=%u hi=%u ovr=%d sup=%d\n",
+               a7r3_lut_pack_detail(detail), (int)detail.level, (unsigned)detail.mode,
+               (int)detail.vh, (unsigned)detail.bw, (unsigned)detail.limit,
+               (unsigned)detail.crisp, (unsigned)detail.hi, detail_override_active,
+               detail_supported);
+        {
+            uint8_t st[7], ca[7], cb[7];
+            if (detail_read_at(A7CAM_DETAIL_STATE, st) == 0 &&
+                detail_read_at(A7CAM_DETAIL_COPY_A, ca) == 0 &&
+                detail_read_at(A7CAM_DETAIL_COPY_B, cb) == 0)
+                printk("a7r3_fl4: detail raw state=%02x%02x%02x%02x%02x%02x%02x a=%02x%02x%02x%02x%02x%02x%02x b=%02x%02x%02x%02x%02x%02x%02x\n",
+                       st[0],st[1],st[2],st[3],st[4],st[5],st[6],
+                       ca[0],ca[1],ca[2],ca[3],ca[4],ca[5],ca[6],
+                       cb[0],cb[1],cb[2],cb[3],cb[4],cb[5],cb[6]);
+        }
         return 0;
     default:
         return -22;
@@ -1247,6 +1413,7 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
     if (generation == UINT32_MAX)
         return -75;
     adjust = next;
+    detail = next_detail;
     publish(sel, mask);
     return 0;
 }
@@ -1316,6 +1483,8 @@ int init_module(void)
         fn_copy_from_user = (void *)kallsyms_lookup_name("__copy_from_user");
     fn_probe_kernel_write = (void *)kallsyms_lookup_name("probe_kernel_write");
     fn_probe_kernel_read = (void *)kallsyms_lookup_name("probe_kernel_read");
+    detail_supported = detail_probe_support();
+    printk("a7r3_fl4: detail support=%d\n", detail_supported);
     fn_capable    = (void *)kallsyms_lookup_name("capable");
     syscall_table = (uint32_t *)kallsyms_lookup_name("sys_call_table");
     if (!fn_capable || !fn_copy_from_user || !syscall_table || !syscall_table[NR_WRITE])

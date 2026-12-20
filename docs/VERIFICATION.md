@@ -1,11 +1,26 @@
 # V1.80 DisplayCal 真机验收记录
 
-测试日期：2026-12-18（Asia/Shanghai）  
+测试日期：2026-12-18 起；v2.3 最终修订版 2026-12-20（Asia/Shanghai）  
 设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
-最终运行时：`dist/addon_lut.so`（v2.2，sha256 `e951e439…f662`，1,797,664 B）  
-内核模块：`dist/a7r3_fl4_r3a.ko`（5/5 hooks；`SDK_LUT_READY=0x10000`、`SDK_BULB14_READY=0x10000`、`SDK_STAPLE_READY=0x10000`）。
+最终运行时：`dist/addon_lut.so`（v2.3，sha256 `28ca1ebd…858b`，1,846,736 B）  
+内核模块：`dist/a7r3_fl4_r3a.ko`（v2.3 ABI 3，34,448 B；5/5 hooks；`SDK_LUT_ABI=0x3`）。
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 0. v2.3：LUT 细节 / PP Detail 移植（2026-12-20）
+
+- 多智能体逆向定位：PP Detail 写入函数 `0x63bd1d40`（request +0x20..0x26 → av-cam state +0x1be..0x1c4）；状态 `0x64611836..3c`（顺序 Mode,Level,VH,BW,Limit,Crisp,Hi）；候选消费者打包器 `0x638793f8`（selector 0x61/0x62）与 `0x638be950`（0x3b..0x3e），拷贝块 `0x64326d70+0x1be`、`0x64334bb0+0x1be`。**YDET 是亮度检测/测光窗口，不是 Detail。**
+- 新增 ABI v3：`FD_DETAIL=0x7E61`；7 字段 4-bit 打包；`A7r3LiveSnapshot.detail`；用户态 setters 下发；选中 LUT 时写状态+拷贝，关闭恢复。
+- 界面：浮窗 8 行「LUT细节」→7 行 DETAIL；原生第 7 类第 3 页独立「LUT细节」两级（4+3 项）；新增中文字模无溢出。
+- 审查修订（b450391）：状态基线每次关闭后重置/重取样；基线读取失败不写；三份写全部成功才算成功；STAT 回读 raw 状态/拷贝；writer/packer 前导字节 + 地址可读性门控（`detail support=1`）；ABI<3 UI 置灰；sel=0 恢复移入 publish 覆盖 hot/reset 路径。
+- 最终修订版实测（用户确认 + 匹配 STAT）：
+  - 启动/关闭基线：`sel=0`、`ovr=0`、`sup=1`；raw `state=00000002070000`、`copyA/B=00000000000000`。
+  - 选 LUT 默认：`bits=00072207 level=0 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1`；raw 三份 `00000002070000`。
+  - 匹配 A/B（六项固定 Mode Auto/VH0/Type3/Limit7/Crisp0/Hi0）：Level +7 → `bits=0007220e` / raw 三份 `00070002070000`；只改 Level −7 → `bits=00072200` / raw 三份 `00f90002070000`；**预览锐度明显变化**；最终版回放放大两张 JPEG **明显不同**。
+  - LUT 风格选「关闭」：`SDK_LUT_SEL=0x0`；`sel=0`、`ovr=0`；raw `state=00000002070000`、`copyA/B=0`（与启动基线一致），画面恢复。
+  - `SDK_FAULT=` 0；无 `SDK_LUT_DETAIL_RC`；dmesg 有 1 条 `Unhandled prefetch abort: breakpoint debug exception (0x002)`（加载/注入初期；来源未定位；非 addon SDK_FAULT）。
+- 证据：`tests/evidence/addon-lutdetail-effect.log.gz`、`tests/evidence/lutdetail-stat.txt`。
+- 边界：固定 A7R3A fw1.00 地址 + 签名门控；直接覆写 PP Detail 状态/拷贝；六项为默认值的匹配 A/B，六项逐项 A/B 与 Mode=Auto 语义未验证；PP4/pp=1 场景未验；选 LUT 默认应用 LUT Detail 默认组；ABI<3 行置灰。
 
 ## 0. v2.2：快门音效「电子快门启用 + 机械快门(电子前帘)仍响」调查（2026-12-19）
 
@@ -90,5 +105,5 @@
 - **BULB14**：开关总线通过；没有解码验证 RAW 14-bit bit-depth。
 - **STAPLE**：用户确认跟踪正常且有 hits；人脸/动物分项未量化。
 - 继承 V1.80 但本轮未逐项复测：EV 拨盘屏蔽、回放焦点、回放波形、5GHz WiFi（仅 ready）、UI 60fps（仅 enabled）、Fn/手势、LUT 浮窗参数、各种重置/清理路径。
-- macOS App：已在本机启动并成功连接/注入；Local Network 权限弹窗需要用户点「允许」；App 为 ad-hoc 签名，未 Apple 公证；v2.2 版本 2.2/build 4。
+- macOS App：已在本机启动并成功连接/注入；Local Network 权限弹窗需要用户点「允许」；App 为 ad-hoc 签名，未 Apple 公证；v2.3 版本 2.3/build 5。
 - 只在一台 A7R3A 上验证；其他机身/固件未验证。

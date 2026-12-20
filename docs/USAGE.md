@@ -88,8 +88,8 @@ LUT：`SDK_LUT_PACKNUM=0x6`、`SDK_LUT_LOADED=0x3ce24b9a`。
 | 首次 App 没有反应 | macOS 权限弹窗未点允许；到系统设置→隐私与安全性→本地网络，允许 A7R3AInjector。 |
 | `SDK_ALREADY_LOADED` / `SDK_TAB7_BAD_ROOT` / hook mismatch | 同一 boot 装载过旧实例或溢出槽位；App 会先发 addon_quit；仍失败就重启相机（拔电池 10 秒）后重注入。 |
 | `/tmp_bt 不是 tmpfs` 或 `Senser file control error 130` | 瞬态 USB/terminal 错误；App 会自动重试。持续出现时重启 bridge（VM 内 `fuser -k 9999/tcp` 再启动）。 |
-| 双显灰 / `SDK_DUAL_NO_PAYLOAD_BIN` | 确认用最终 `e951…` 的 .so；该 .so 内嵌 payload fallback。若自定义构建，需上传 `dual_hud_payload.bin` 或编译时包含 fallback header。 |
-| LUT 扫描卡死 | 旧版 bug；最终版已修（设备锁泄漏）。若仍卡，先拔电池；确保用 `e951…` / 最新版。 |
+| 双显灰 / `SDK_DUAL_NO_PAYLOAD_BIN` | 确认用最终 `28ca1ebd…` 的 .so；该 .so 内嵌 payload fallback。若自定义构建，需上传 `dual_hud_payload.bin` 或编译时包含 fallback header。 |
+| LUT 扫描卡死 | 旧版 bug；最终版已修（设备锁泄漏）。若仍卡，先拔电池；确保用 `28ca1ebd…` / 最新版。 |
 | LUT 无列表 | 确认 SD 根目录 `LUT/` 或 `ZVC/`，格式 `.bin`（ZVLOOK01）或 v1 `.zplook`；`.cube` 不支持；v2 zplook 不支持。 |
 | 卸载不彻底 | fl4 不能 rmmod；断电 10 秒。 |
 | macOS 提示 App 已损坏 | 这是 ad-hoc 签名被 Gatekeeper 拦；右键→打开，或 `xattr -dr com.apple.quarantine "…app"`。 |
@@ -99,3 +99,10 @@ LUT：`SDK_LUT_PACKNUM=0x6`、`SDK_LUT_LOADED=0x3ce24b9a`。
 - 仅 ILCE-7RM3A fw 1.00 / build `37161_01.2021032401`。
 - 不要用 `--force` 跳过固件/机型检查。
 - 本项目为纯 RAM 研究；断电恢复全部为相机自有状态。
+
+### LUT 细节（v2.3）
+
+- 第 7 类第 3 页末尾 → **LUT细节**（独立二级菜单）：第 1 页 细节等级/Mode/V/H/B/W；第 2 页 限制/Crispening/高亮细节。
+- 长按 Fn 浮窗 → 第 8 行「LUT细节」→ 左右 Level，ENTER 进入完整 7 行；ENTER 提交，MENU 返回/回滚。
+- 选中 LUT 后生效（预览 + JPEG）；LUT 风格选「关闭」恢复原 PP Detail。默认 Level 0 / Mode Auto；完整手动需 Mode=Manual。
+- 若改过相机 PP Detail 或切换 PP，重新选一次 LUT 或重新调 LUT细节 可重新覆写；新 `.ko` ABI 3 必须与 v2.3 `.so` 成对。

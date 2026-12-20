@@ -1,0 +1,42 @@
+
+=== BOOT / before any LUT ===
+[  fl4ctl: stat 161.669067] a7r3_fl4: gen=32 sel=22 mask=f str=10 cat=60 en=11111 app=3471,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  161.670755] a7r3_fl4: detail bits=00072207 level=0 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  161.671260] a7r3_fl4: detail raw state=00000002070000 a=00000002070000 b=00000002070000
+[   76.401203] a7r3_fl4: gen=1 sel=0 mask=f str=10 cat=0 en=11111 app=0,0 byp=2042,0 pp=0 bulb=0 staple=0 hits=0,0
+[   76.402893] a7r3_fl4: detail bits=00072207 level=0 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=0 sup=1
+[   76.403355] a7r3_fl4: detail raw state=00000002070000 a=00000000000000 b=00000000000000
+[  161.669067] a7r3_fl4: gen=32 sel=22 mask=f str=10 cat=60 en=11111 app=3471,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  161.670755] a7r3_fl4: detail bits=00072207 level=0 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  161.671260] a7r3_fl4: detail raw state=00000002070000 a=00000002070000 b=00000002070000
+
+=== MATCHED +7 (Mode Auto, others default) ===
+fl4ctl: stat [  208.436528] a7r3_fl4: gen=33 sel=22 mask=f str=10 cat=60 en=11111 app=6274,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  208.449337] a7r3_fl4: detail bits=0007220e level=7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  208.449804] a7r3_fl4: detail raw state=00070002070000 a=00070002070000 b=00070002070000
+[  161.669067] a7r3_fl4: gen=32 sel=22 mask=f str=10 cat=60 en=11111 app=3471,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  161.670755] a7r3_fl4: detail bits=00072207 level=0 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  161.671260] a7r3_fl4: detail raw state=00000002070000 a=00000002070000 b=00000002070000
+[  208.436528] a7r3_fl4: gen=33 sel=22 mask=f str=10 cat=60 en=11111 app=6274,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  208.449337] a7r3_fl4: detail bits=0007220e level=7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  208.449804] a7r3_fl4: detail raw state=00070002070000 a=00070002070000 b=00070002070000
+
+=== MATCHED -7 (only Level changed) ===
+fl4ctl: stat [  242.626233] a7r3_fl4: gen=34 sel=22 mask=f str=10 cat=60 en=11111 app=8280,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  242.640142] a7r3_fl4: detail bits=00072200 level=-7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  242.648557] a7r3_fl4: detail raw state=00f90002070000 a=00f90002070000 b=00f90002070000
+[  208.449337] a7r3_fl4: detail bits=0007220e level=7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  208.449804] a7r3_fl4: detail raw state=00070002070000 a=00070002070000 b=00070002070000
+[  242.626233] a7r3_fl4: gen=34 sel=22 mask=f str=10 cat=60 en=11111 app=8280,0 byp=3681,0 pp=0 bulb=0 staple=0 hits=0,0
+[  242.640142] a7r3_fl4: detail bits=00072200 level=-7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  242.648557] a7r3_fl4: detail raw state=00f90002070000 a=00f90002070000 b=00f90002070000
+
+=== LUT OFF (restored) ===
+fl4ctl: stat [  269.893467] a7r3_fl4: gen=36 sel=0 mask=f str=10 cat=60 en=11111 app=9039,0 byp=4549,0 pp=0 bulb=0 staple=0 hits=0,0
+[  269.908198] a7r3_fl4: detail bits=00072200 level=-7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=0 sup=1
+[  269.913075] a7r3_fl4: detail raw state=00000002070000 a=00000000000000 b=00000000000000
+[  242.640142] a7r3_fl4: detail bits=00072200 level=-7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=1 sup=1
+[  242.648557] a7r3_fl4: detail raw state=00f90002070000 a=00f90002070000 b=00f90002070000
+[  269.893467] a7r3_fl4: gen=36 sel=0 mask=f str=10 cat=60 en=11111 app=9039,0 byp=4549,0 pp=0 bulb=0 staple=0 hits=0,0
+[  269.908198] a7r3_fl4: detail bits=00072200 level=-7 mode=0 vh=0 bw=2 limit=7 crisp=0 hi=0 ovr=0 sup=1
+[  269.913075] a7r3_fl4: detail raw state=00000002070000 a=00000000000000 b=00000000000000

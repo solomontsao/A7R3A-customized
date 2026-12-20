@@ -66,6 +66,17 @@ static int g_sat_idx      = 6; /* 0 */
 static int g_hi_idx       = 6; /* 0 */
 static int g_sh_idx       = 6; /* 0 */
 static int g_fade_idx     = 0; /* 0 */
+/* LUT Detail (ported Picture-Profile Detail group).  Value indices follow the
+ * menu option indices: Level 0..14 => -7..+7, VH 0..4 => -2..+2,
+ * BW 0..4 => Type1..Type5, Mode 0=Auto/1=Manual, Limit/Crisp 0..7, Hi 0..4.
+ * State is global like the other LUT adjustments, not per-look. */
+static int g_detail_level_idx = 7;  /* 0 */
+static int g_detail_mode_idx  = 0;  /* Auto */
+static int g_detail_vh_idx    = 2;  /* 0 */
+static int g_detail_bw_idx    = 2;  /* Type3 */
+static int g_detail_limit_idx = 7;  /* 7 (least limiting) */
+static int g_detail_crisp_idx = 0;  /* 0 */
+static int g_detail_hi_idx    = 0;  /* 0 */
 static uint8_t g_look_mono[A7R3_LUT_MAX_LOOKS];  /* 1 = monochrome look */
 
 static char g_look_names[A7R3_LUT_MAX_TOTAL][32];
@@ -326,8 +337,43 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
                                      int *out_count, uint32_t *out_digest,
                                      char names[A7R3_LUT_MAX_TOTAL][32]);
 
-/* Forward declaration: the .zplook merge path validates names before the
- * shared helper is defined further down. */
+static int g_kmod_abi;
+
+static long kmod_write(unsigned fd, unsigned long buf_arg, unsigned long count);
+
+static A7r3Detail current_detail(void)
+{
+    A7r3Detail d;
+    int li = g_detail_level_idx;
+    int vi = g_detail_vh_idx;
+
+    if (li < 0) li = 0; else if (li > 14) li = 14;
+    if (vi < 0) vi = 0; else if (vi > 4) vi = 4;
+    d.level = (int8_t)(li - 7);
+    d.mode  = (uint8_t)(g_detail_mode_idx ? 1u : 0u);
+    d.vh    = (int8_t)(vi - 2);
+    d.bw    = (uint8_t)g_detail_bw_idx;
+    d.limit = (uint8_t)g_detail_limit_idx;
+    d.crisp = (uint8_t)g_detail_crisp_idx;
+    d.hi    = (uint8_t)g_detail_hi_idx;
+    return d;
+}
+
+static void push_detail_apply(void)
+{
+    uint32_t bits;
+    long rc;
+
+    if (!g_kmod_ready || g_kmod_abi < 3)
+        return;
+    bits = a7r3_lut_pack_detail(current_detail());
+    rc = kmod_write(A7R3_LUT_FD_DETAIL, (unsigned long)bits,
+                    (unsigned long)A7R3_DETAIL_CMD_SET);
+    a7r3_log_hex("SDK_LUT_DETAIL=", (unsigned long)bits);
+    if (rc != 0L)
+        a7r3_log_hex("SDK_LUT_DETAIL_RC=", (unsigned long)rc & 0xffffu);
+}
+
 static int validate_entry_text(const uint8_t *src, unsigned size, char *short_name);
 
 /* Transcode one ZPLOOK01 entry into the merged catalog's ZVLOOK01 layout. */
@@ -1241,6 +1287,7 @@ void a7r3_lut_reset(void)
     g_hi_idx       = 6;
     g_sh_idx       = 6;
     g_fade_idx     = 0;
+    a7r3_lut_detail_reset();
     push_live_apply();
 }
 
@@ -1437,6 +1484,90 @@ void a7r3_lut_set_fade(int idx)
     if (idx > 9) idx = 9;
     g_fade_idx = idx;
     push_live_apply();
+}
+
+/* ---- LUT Detail (PP Detail group) ---- */
+
+int a7r3_lut_detail_get_level(void) { return g_detail_level_idx; }
+void a7r3_lut_detail_set_level(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 14) idx = 14;
+    g_detail_level_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_LEVEL=", (unsigned long)(idx - 7));
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_mode(void) { return g_detail_mode_idx; }
+void a7r3_lut_detail_set_mode(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 1) idx = 1;
+    g_detail_mode_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_MODE=", (unsigned long)idx);
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_vh(void) { return g_detail_vh_idx; }
+void a7r3_lut_detail_set_vh(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    g_detail_vh_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_VH=", (unsigned long)(idx - 2));
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_bw(void) { return g_detail_bw_idx; }
+void a7r3_lut_detail_set_bw(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    g_detail_bw_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_BW=", (unsigned long)(idx + 1));
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_limit(void) { return g_detail_limit_idx; }
+void a7r3_lut_detail_set_limit(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 7) idx = 7;
+    g_detail_limit_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_LIMIT=", (unsigned long)idx);
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_crisp(void) { return g_detail_crisp_idx; }
+void a7r3_lut_detail_set_crisp(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 7) idx = 7;
+    g_detail_crisp_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_CRISP=", (unsigned long)idx);
+    push_detail_apply();
+}
+
+int a7r3_lut_detail_get_hi(void) { return g_detail_hi_idx; }
+void a7r3_lut_detail_set_hi(int idx)
+{
+    if (idx < 0) idx = 0;
+    if (idx > 4) idx = 4;
+    g_detail_hi_idx = idx;
+    a7r3_log_hex("SDK_LUT_DETAIL_HI=", (unsigned long)idx);
+    push_detail_apply();
+}
+
+void a7r3_lut_detail_reset(void)
+{
+    g_detail_level_idx = 7;
+    g_detail_mode_idx  = 0;
+    g_detail_vh_idx    = 2;
+    g_detail_bw_idx    = 2;
+    g_detail_limit_idx = 7;
+    g_detail_crisp_idx = 0;
+    g_detail_hi_idx    = 0;
+    push_detail_apply();
 }
 
 int a7r3_lut_rescan_sd_sync(void)

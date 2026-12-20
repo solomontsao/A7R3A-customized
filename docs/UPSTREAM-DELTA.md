@@ -37,13 +37,17 @@
    - `tab7_popup_open_hook` 的 `NODE_LUT_PACK` 分支：若 `a7r3_lut_count() <= 1`，先 `a7r3_lut_rescan_sd_sync()` + `format_lut_scan_strings()`，再同步包数量与 LUT 风格节点数量。
    - `a7r3_lut.c` 的 `!found` 失败路径：`g_pack_sel` 超范围时归 0，避免残留索引。
 
-7. **`dd3f3e6` v2.2 SFX 状态判定加固**
+7. **`b450391` v2.3 LUT Detail / PP Detail 移植（ABI v3）**
+   - 新增浮窗 8 行 LUT细节 + 7 行详情页、原生第3页独立 LUT细节 子菜单（4+3 页）、中文点阵字。
+   - FL4 ABI 3：FD_DETAIL 0x7E61；写 av-cam Detail 状态 0x64611836..3c + 两个消费者拷贝；sel=0 恢复。
+   - 真机：Level A/B 预览/JPEG 生效、关闭恢复、0 fault。
+8. **`dd3f3e6` v2.2 SFX 状态判定加固**
    - `refresh_eshutter_state` 永远按 `raw==2` 归类，非 2（含失败读取）清旧状态；解析 hook 触发前重读。
    - 100ms 轮询、模式切换立即刷新、hook 快照 mode/es 给 worker。
    - 增加 `SDK_SFX_ESHUT_RAW/RC`、`SDK_SFX_EFCS_VAL`（独立 EFCS Backup ID `0x0107086e`，仅诊断）与 `SDK_SFX_TRIG_STATE`。
    - 调查结论：v2.2 下未复现自定义音误触发；用户确认听到的是机械快门本体声（不可由 SFX 消除）；无 v2.1 修前同场景日志。
 
-8. **`host/gen_dual_hud_payload.py`**
+9. **`host/gen_dual_hud_payload.py`**
    - 默认输出改为 `local/modules/a7r3_dual_hud_payload.local.h`；
    - `--header` 改为输出 raw fallback 数组（避免与 runtime `g_dual_level_rec` 重定义冲突）。
 

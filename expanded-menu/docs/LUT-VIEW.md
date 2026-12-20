@@ -77,4 +77,10 @@ python tools\gen_lut_view_font.py --font "C:\Windows\Fonts\SourceHanSansSC-Mediu
 ```
 
 需要 Pillow；生成结果写到 `local/modules/a7r3_lut_view_font.h`。
-字体使用 **Source Han Sans SC（SIL OFL-1.1）**，生成物随代码一起分发。
+原有字形使用 **Source Han Sans SC（SIL OFL-1.1）**；v2.3 新增的 LUT Detail 字形（LUT细节/细节等级/模式/V/H 平衡/B/W 平衡/限制/清晰化/高亮细节/OK确认 MENU返回）取自 macOS 系统 **PingFang SC Medium**，已按 13px/11px 同尺寸光栅化，并一并写入 `gen_lut_view_font.py` 的 GLYPHS 列表（在可用 Source Han 字体的环境重跑时会统一为思源黑体）。
+
+## LUT 细节（v2.3）
+
+- 主面板 8 行：前 7 行不变（高度压缩到 39px），第 8 行为「LUT细节」中文点阵（左右 Level -7..+7）。
+- ENTER 进入 7 行 DETAIL 子页：LEVEL / MODE / V/H BAL / B/W BAL / LIMIT / CRISPENING / HI DETAIL；ENTER 提交关闭；MENU 返回主面板（保留修改）；主面板 MENU 仍整段回滚。
+- 中文点阵：LUT细节/细节等级/模式/V/H 平衡/B/W 平衡/限制/清晰化/高亮细节 (13px) + OK确认 MENU返回 (11px)；原字形 Source Han Sans，新字形 PingFang SC Medium（macOS 系统字体）。

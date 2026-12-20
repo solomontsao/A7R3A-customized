@@ -1,5 +1,18 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.3 — 2026-12-20
+
+### Added — LUT 细节（PP Detail 移植）
+- 浮窗主面板 8 行：新增中文「LUT细节」；ENTER 进入 7 行详情页（LEVEL/MODE/V/H BAL/B/W BAL/LIMIT/CRISPENING/HI DETAIL），ENTER 提交、MENU 返回/回滚。
+- 原生第 7 类第 3 页末尾新增独立二级菜单「LUT细节」：第 1 页 Level/Mode/VH/BW（4 项）、第 2 页 Limit/Crispening/Highlight（3 项）。
+- 新字体：新增与现有行一致的 13px 中文点阵字（LUT细节/细节等级/模式/V/H 平衡/B/W 平衡/限制/清晰化/高亮细节）+ 11px 提示；用户确认无溢出。
+- ABI v3：`FD_DETAIL=0x7E61`，7 字段 4-bit 打包；内核写 av-cam PP Detail 状态 + 两个消费者拷贝；关闭 LUT 恢复原状态。
+- 真机验收：匹配 A/B（仅 Level +7→-7）预览锐度明显变化；同参数两张 JPEG 明显不同；关闭 LUT 后 raw state/copies 恢复启动基线（sel=0, ovr=0）；`SDK_FAULT=0`（dmesg 仍有 1 条未定位 breakpoint debug exception）。
+- 交叉审查修订：基线每次关闭后重新取样、读取失败不写、三份写全成功才算成功、STAT raw 回读、writer/packer 签名门控、ABI<3 UI 置灰、sel=0 恢复移入 publish。
+- 逆向：PP Detail writer 0x63bd1d40 → state 0x64611836..3c / copies 0x64326d70+0x1be, 0x64334bb0+0x1be；YDET 确认为亮度检测，非 Detail。
+- App v2.3（build 5）；新增 `.ko` 32,836 B ABI3；`.so` e7ac4700…；`.so`/`.ko` 需成对。
+- 新 tag `V1.80-DisplayCal-v2.3`；v2.2/v2.1/v2.0 release 保留。
+
 ## V1.80 DisplayCal · macOS App v2.2 — 2026-12-19
 
 ### Investigated

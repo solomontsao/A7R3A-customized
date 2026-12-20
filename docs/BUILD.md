@@ -2,8 +2,8 @@
 
 ## 现有构建产物
 
-- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.2，1,797,664 B，sha256 `e951e439…f662`）。
-- `dist/a7r3_fl4_r3a.ko`：内核模块（22,836 B，sha256 `bf32…`）。
+- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.3，1,846,736 B，sha256 `28ca1ebd…858b`）。
+- `dist/a7r3_fl4_r3a.ko`：内核模块（v2.3 ABI 3，34,448 B，sha256 `4b981e7f…`）；`expanded-menu/dist/a7r3_fl4_r3a_probe.ko` 31,132 B。
 - `dist/dual_hud_payload.bin`：双显 runtime payload（2,392 B，sha256 `9f32…`）；`.so` 已内嵌同一份 fallback。
 
 ## 源码结构
@@ -51,3 +51,12 @@ A7R3A UXC 位于相机 `/usr/share/app/viewStlrec.uxc`；本仓库不附带该�
 - `sysroot/` 不含 Sony glibc；必须从自己的相机提取。
 - `expanded-menu/.toolchain/` 为上游追踪的工具链，体积较大；与本次最终构建并非完全一致，但保留在源码树中。
 - App 打包使用了旧 `A7R3A-Injector.app` 的 Python 3.12 + Zig 运行时；`macos-app/src` 为 Swift/Python 源码，重新构建 bundle 需要该 runtime。
+
+
+### v2.3 内核模块 ABI 3 构建要点
+
+- 新版 `fl4.c/fl4_abi.h` 依赖 ABI 3（`FD_DETAIL`、`A7r3Detail`、snapshot detail）。
+- 非-PIC ARM 目标使用系统 clang `--target=arm-none-eabi -mcpu=cortex-a9 -marm -mfloat-abi=soft -ffreestanding -fno-builtin -fno-pic -fno-pie ... -O2 -g0` 编译 `fl4.c/fl4_stubs.S/fl4_meta.S`；
+  Zig `ld.lld -r` 链接 + `fix_flags.py`；新模块补了 `__aeabi_memcpy` 以满足 non-PIC 结构拷贝（否则 `Unknown symbol __aeabi_memcpy`）。
+- **不能**用 Zig `arm-linux-gnueabi -fPIC` 直接产出内核模块：会报 `unknown relocation: 3`；旧版 `build.cmd` 的 Windows arm-none-eabi-gcc 路线仍可，但本机使用上述 clang 路线。
+- 新 `.ko` 为 34,448 B；probe 31,132 B；ABI 3；`SDK_LUT_ABI=0x3`。

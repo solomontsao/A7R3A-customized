@@ -8,7 +8,7 @@
 - **Sony-PMCA-RE** (ma1co) — MIT — VM-Bridge `pmca/` 的 USB/PMCA 协议部分。
 - **compiler-rt (LLVM)** — Apache-2.0 WITH LLVM-exception — `libcompiler_rt_pic.a`。
 - **libusb** / **pycryptodome** — 由 Linux VM 系统包提供。
-- 字体/字形来源如涉及：以 `expanded-menu/docs` 与上游 LICENSE.md 为准。
+- **字体/字形**：LUT 浮窗原有点阵字形来自 **Source Han Sans SC / 思源黑体**（SIL OFL-1.1）；v2.3 新增的 LUT Detail 字形取自 macOS 系统 **PingFang SC Medium** 的光栅化子集，仅用于 13px/11px 菜单点阵；详见 `expanded-menu/docs/LUT-VIEW.md`。
 
 本仓库**不包含** Sony 固件、固件镜像、Sony 提取的 glibc/库文件、LUT 素材或 `A7C ScreenCal`（PolyForm Noncommercial）的代码/二进制。
 

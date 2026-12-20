@@ -167,7 +167,7 @@ index d6aaafd..915a6b6 100644
              a7r3_shutter_sfx_refresh_state();
          }
 diff --git a/local/a7r3a_stubs.c b/local/a7r3a_stubs.c
-index 63d23ff..7dff9fa 100644
+index 63d23ff..505a5d4 100644
 --- a/local/a7r3a_stubs.c
 +++ b/local/a7r3a_stubs.c
 @@ -18,6 +18,7 @@ WEAK int  a7r3_gesture_get_enabled(void) { return 0; }
@@ -178,6 +178,26 @@ index 63d23ff..7dff9fa 100644
  WEAK int  a7r3_frame_mask_install(void) { return -1; }
  WEAK void a7r3_frame_mask_remove(void) {}
  WEAK void a7r3_frame_mask_set_ratio(int ratio) { (void)ratio; }
+@@ -154,3 +155,19 @@ WEAK unsigned a7r3_wifi5g_get_channel(void) { return 0u; }
+ WEAK int  a7r3_wifi5g_get_enabled(void) { return 0; }
+ WEAK void a7r3_wifi5g_set_enabled(int on) { (void)on; }
+ WEAK void a7r3_wifi5g_reset(void) {}
++
++WEAK int  a7r3_lut_detail_get_level(void) { return 7; }
++WEAK void a7r3_lut_detail_set_level(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_mode(void) { return 0; }
++WEAK void a7r3_lut_detail_set_mode(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_vh(void) { return 2; }
++WEAK void a7r3_lut_detail_set_vh(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_bw(void) { return 2; }
++WEAK void a7r3_lut_detail_set_bw(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_limit(void) { return 7; }
++WEAK void a7r3_lut_detail_set_limit(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_crisp(void) { return 0; }
++WEAK void a7r3_lut_detail_set_crisp(int idx) { (void)idx; }
++WEAK int  a7r3_lut_detail_get_hi(void) { return 0; }
++WEAK void a7r3_lut_detail_set_hi(int idx) { (void)idx; }
++WEAK void a7r3_lut_detail_reset(void) {}
 diff --git a/local/modules/a7r3_display_cal.c b/local/modules/a7r3_display_cal.c
 new file mode 100644
 index 0000000..ccc0b67
@@ -2358,10 +2378,74 @@ index 0000000..3fb9dac
 +#endif /* A7R3_GESTURE_H */
 \ No newline at end of file
 diff --git a/local/modules/a7r3_lut.c b/local/modules/a7r3_lut.c
-index 92b4362..9c7950c 100644
+index 92b4362..a328284 100644
 --- a/local/modules/a7r3_lut.c
 +++ b/local/modules/a7r3_lut.c
-@@ -862,7 +862,9 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
+@@ -66,6 +66,17 @@ static int g_sat_idx      = 6; /* 0 */
+ static int g_hi_idx       = 6; /* 0 */
+ static int g_sh_idx       = 6; /* 0 */
+ static int g_fade_idx     = 0; /* 0 */
++/* LUT Detail (ported Picture-Profile Detail group).  Value indices follow the
++ * menu option indices: Level 0..14 => -7..+7, VH 0..4 => -2..+2,
++ * BW 0..4 => Type1..Type5, Mode 0=Auto/1=Manual, Limit/Crisp 0..7, Hi 0..4.
++ * State is global like the other LUT adjustments, not per-look. */
++static int g_detail_level_idx = 7;  /* 0 */
++static int g_detail_mode_idx  = 0;  /* Auto */
++static int g_detail_vh_idx    = 2;  /* 0 */
++static int g_detail_bw_idx    = 2;  /* Type3 */
++static int g_detail_limit_idx = 7;  /* 7 (least limiting) */
++static int g_detail_crisp_idx = 0;  /* 0 */
++static int g_detail_hi_idx    = 0;  /* 0 */
+ static uint8_t g_look_mono[A7R3_LUT_MAX_LOOKS];  /* 1 = monochrome look */
+ 
+ static char g_look_names[A7R3_LUT_MAX_TOTAL][32];
+@@ -326,8 +337,43 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
+                                      int *out_count, uint32_t *out_digest,
+                                      char names[A7R3_LUT_MAX_TOTAL][32]);
+ 
+-/* Forward declaration: the .zplook merge path validates names before the
+- * shared helper is defined further down. */
++static int g_kmod_abi;
++
++static long kmod_write(unsigned fd, unsigned long buf_arg, unsigned long count);
++
++static A7r3Detail current_detail(void)
++{
++    A7r3Detail d;
++    int li = g_detail_level_idx;
++    int vi = g_detail_vh_idx;
++
++    if (li < 0) li = 0; else if (li > 14) li = 14;
++    if (vi < 0) vi = 0; else if (vi > 4) vi = 4;
++    d.level = (int8_t)(li - 7);
++    d.mode  = (uint8_t)(g_detail_mode_idx ? 1u : 0u);
++    d.vh    = (int8_t)(vi - 2);
++    d.bw    = (uint8_t)g_detail_bw_idx;
++    d.limit = (uint8_t)g_detail_limit_idx;
++    d.crisp = (uint8_t)g_detail_crisp_idx;
++    d.hi    = (uint8_t)g_detail_hi_idx;
++    return d;
++}
++
++static void push_detail_apply(void)
++{
++    uint32_t bits;
++    long rc;
++
++    if (!g_kmod_ready || g_kmod_abi < 3)
++        return;
++    bits = a7r3_lut_pack_detail(current_detail());
++    rc = kmod_write(A7R3_LUT_FD_DETAIL, (unsigned long)bits,
++                    (unsigned long)A7R3_DETAIL_CMD_SET);
++    a7r3_log_hex("SDK_LUT_DETAIL=", (unsigned long)bits);
++    if (rc != 0L)
++        a7r3_log_hex("SDK_LUT_DETAIL_RC=", (unsigned long)rc & 0xffffu);
++}
++
+ static int validate_entry_text(const uint8_t *src, unsigned size, char *short_name);
+ 
+ /* Transcode one ZPLOOK01 entry into the merged catalog's ZVLOOK01 layout. */
+@@ -862,7 +908,9 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
  {
      char root_path[8];
      void *drv = NULL;
@@ -2372,7 +2456,7 @@ index 92b4362..9c7950c 100644
  
      if (!g_fsys_get_drv || !g_fsys_get_mutex || !g_fsys_unlock_dev)
          return -1;
-@@ -871,23 +873,62 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
+@@ -871,23 +919,62 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
      root_path[2] = '\\';
      root_path[3] = '\0';
  
@@ -2401,14 +2485,14 @@ index 92b4362..9c7950c 100644
 -    if (mutex_id < 0)
 +    if (mutex_id < 0) {
 +        a7r3_log_hex("SDK_LUT_ACQ_FAIL=", ((unsigned long)(unsigned char)drive << 8) | 1u);
-+        return -1;
+         return -1;
 +    }
 +
 +    if (!a7r3_pm_readable(drv, 0x980u)) {
 +        a7r3_log_hex("SDK_LUT_SKIP_PM=", (unsigned long)(unsigned char)drive);
 +        a7r3_log_hex("SDK_LUT_UNLOCK=", ((unsigned long)(unsigned char)drive << 16) | ((unsigned long)mutex_id & 0xffffu));
 +        g_fsys_unlock_dev(mutex_id);
-         return -1;
++        return -1;
 +    }
 +    {
 +        const char *dn = (const char *)drv + 0x954;
@@ -2444,7 +2528,7 @@ index 92b4362..9c7950c 100644
      return 0;
  }
  
-@@ -1063,11 +1104,13 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1063,11 +1150,13 @@ static int try_load_bundle_internal(int prefer_sd)
      if (!found && g_fsys_mount_drives) {
          unsigned drives = g_fsys_mount_drives();
          int d_idx;
@@ -2461,7 +2545,7 @@ index 92b4362..9c7950c 100644
              g_merge_count = 0u;
              g_pack_num = 0;
              for (dir_i = 0u; dir_i < 2u; dir_i++) {
-@@ -1076,6 +1119,10 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1076,6 +1165,10 @@ static int try_load_bundle_internal(int prefer_sd)
                      ((unsigned long)(unsigned char)('A' + d_idx) << 16) |
                      (unsigned long)(unsigned char)dirs[dir_i][0]);
                  n = try_read_sd_dir((char)('A' + d_idx), dirs[dir_i], &len);
@@ -2472,7 +2556,7 @@ index 92b4362..9c7950c 100644
                  if (n > 0)
                      got += (unsigned)n;
              }
-@@ -1101,8 +1148,13 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1101,8 +1194,13 @@ static int try_load_bundle_internal(int prefer_sd)
          }
      }
  
@@ -2487,7 +2571,7 @@ index 92b4362..9c7950c 100644
  
      new_cnt = (int)g_merge_count;
      refresh_mono_flags(new_cnt);
-@@ -1159,9 +1211,9 @@ int a7r3_lut_install(void)
+@@ -1159,9 +1257,9 @@ int a7r3_lut_install(void)
          g_tntfs_fread    = (lut_tntfs_fread_fn)(uintptr_t)(mc_base + MC_TNTFS_FREAD);
      }
  
@@ -2500,7 +2584,15 @@ index 92b4362..9c7950c 100644
      g_lut_installed = 1;
      a7r3_log_hex("SDK_LUT_READY=",
                   ((unsigned long)(g_kmod_ready ? 1u : 0u) << 16) |
-@@ -1200,8 +1252,10 @@ int a7r3_lut_is_ready(void)
+@@ -1189,6 +1287,7 @@ void a7r3_lut_reset(void)
+     g_hi_idx       = 6;
+     g_sh_idx       = 6;
+     g_fade_idx     = 0;
++    a7r3_lut_detail_reset();
+     push_live_apply();
+ }
+ 
+@@ -1200,8 +1299,10 @@ int a7r3_lut_is_ready(void)
          g_kmod_ready = 1;
          try_load_bundle_internal(0);
      }
@@ -2513,8 +2605,1107 @@ index 92b4362..9c7950c 100644
  }
  
  /* ---- pack view ----------------------------------------------------------
+@@ -1385,6 +1486,90 @@ void a7r3_lut_set_fade(int idx)
+     push_live_apply();
+ }
+ 
++/* ---- LUT Detail (PP Detail group) ---- */
++
++int a7r3_lut_detail_get_level(void) { return g_detail_level_idx; }
++void a7r3_lut_detail_set_level(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 14) idx = 14;
++    g_detail_level_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_LEVEL=", (unsigned long)(idx - 7));
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_mode(void) { return g_detail_mode_idx; }
++void a7r3_lut_detail_set_mode(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 1) idx = 1;
++    g_detail_mode_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_MODE=", (unsigned long)idx);
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_vh(void) { return g_detail_vh_idx; }
++void a7r3_lut_detail_set_vh(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 4) idx = 4;
++    g_detail_vh_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_VH=", (unsigned long)(idx - 2));
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_bw(void) { return g_detail_bw_idx; }
++void a7r3_lut_detail_set_bw(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 4) idx = 4;
++    g_detail_bw_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_BW=", (unsigned long)(idx + 1));
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_limit(void) { return g_detail_limit_idx; }
++void a7r3_lut_detail_set_limit(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 7) idx = 7;
++    g_detail_limit_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_LIMIT=", (unsigned long)idx);
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_crisp(void) { return g_detail_crisp_idx; }
++void a7r3_lut_detail_set_crisp(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 7) idx = 7;
++    g_detail_crisp_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_CRISP=", (unsigned long)idx);
++    push_detail_apply();
++}
++
++int a7r3_lut_detail_get_hi(void) { return g_detail_hi_idx; }
++void a7r3_lut_detail_set_hi(int idx)
++{
++    if (idx < 0) idx = 0;
++    if (idx > 4) idx = 4;
++    g_detail_hi_idx = idx;
++    a7r3_log_hex("SDK_LUT_DETAIL_HI=", (unsigned long)idx);
++    push_detail_apply();
++}
++
++void a7r3_lut_detail_reset(void)
++{
++    g_detail_level_idx = 7;
++    g_detail_mode_idx  = 0;
++    g_detail_vh_idx    = 2;
++    g_detail_bw_idx    = 2;
++    g_detail_limit_idx = 7;
++    g_detail_crisp_idx = 0;
++    g_detail_hi_idx    = 0;
++    push_detail_apply();
++}
++
+ int a7r3_lut_rescan_sd_sync(void)
+ {
+     if (!a7r3_lut_is_ready())
+diff --git a/local/modules/a7r3_lut.h b/local/modules/a7r3_lut.h
+index 5585b06..ed6e869 100644
+--- a/local/modules/a7r3_lut.h
++++ b/local/modules/a7r3_lut.h
+@@ -18,8 +18,9 @@ int  a7r3_lut_count(void);
+ const char *a7r3_lut_get_name(int idx);
+ 
+ /* Kernel ABI version seen by the UI: 1 = 10-step strength (V1.40 kernel),
+- * 2 = 20-step strength + per-look matrix flags (V1.50 kernel). */
+-#define A7R3_LUT_ABI_CURRENT 2
++ * 2 = 20-step strength + per-look matrix flags (V1.50 kernel),
++ * 3 = LUT Detail transport (FD_DETAIL, ABI v3). */
++#define A7R3_LUT_ABI_CURRENT 3
+ int  a7r3_lut_get_abi(void);
+ /* Highest strength index accepted by the loaded kernel (9 = 100%, 19 = 200%). */
+ int  a7r3_lut_strength_max(void);
+@@ -55,6 +56,25 @@ int  a7r3_lut_is_mono(int idx);
+ int  a7r3_lut_get_fade(void);       /* 0..9 -> 0..9 */
+ void a7r3_lut_set_fade(int idx);
+ 
++/* LUT Detail (PP Detail group).  Getters/setters use UI option indices:
++ * level 0..14 => -7..+7, mode 0=Auto 1=Manual, vh 0..4 => -2..+2,
++ * bw 0..4 => Type1..Type5, limit/crisp 0..7, hi 0..4. */
++int  a7r3_lut_detail_get_level(void);
++void a7r3_lut_detail_set_level(int idx);
++int  a7r3_lut_detail_get_mode(void);
++void a7r3_lut_detail_set_mode(int idx);
++int  a7r3_lut_detail_get_vh(void);
++void a7r3_lut_detail_set_vh(int idx);
++int  a7r3_lut_detail_get_bw(void);
++void a7r3_lut_detail_set_bw(int idx);
++int  a7r3_lut_detail_get_limit(void);
++void a7r3_lut_detail_set_limit(int idx);
++int  a7r3_lut_detail_get_crisp(void);
++void a7r3_lut_detail_set_crisp(int idx);
++int  a7r3_lut_detail_get_hi(void);
++void a7r3_lut_detail_set_hi(int idx);
++void a7r3_lut_detail_reset(void);
++
+ /* Synchronously scan SD /LUT & /ZVC (plus /tmp_bt/a7r3_looks.bin fallback).
+  * Returns number of loaded looks (>= 0), or -1 if a7r3_fl4.ko is not loaded. */
+ int  a7r3_lut_rescan_sd_sync(void);
+diff --git a/local/modules/a7r3_lut_view.c b/local/modules/a7r3_lut_view.c
+index a99dff6..4bc86b7 100644
+--- a/local/modules/a7r3_lut_view.c
++++ b/local/modules/a7r3_lut_view.c
+@@ -10,9 +10,10 @@
+ 
+ /*
+  * Live-view 1/4-screen opaque LUT sidebar overlay (168x416 at y=32..448).
+- * Leaves 75% of live view unobstructed while exposing LUT selection plus all
+- * 6 fine-tuning parameters vertically in one view. Rendered into an offscreen
+- * RGBA4444 stage and composited onto flipA/flipB/render by a7r3_fb_panel_*.
++ * Leaves 75% of live view unobstructed while exposing LUT selection, the six
++ * fine-tuning parameters, and a DETAIL entry that opens a seven-row PP-Detail
++ * subpage. Rendered into an offscreen RGBA4444 stage and composited onto
++ * flipA/flipB/render by a7r3_fb_panel_*.
+  */
+ 
+ #define LV_PANEL_W          168
+@@ -27,7 +28,33 @@
+ #define LV_ROW_HIGHLIGHT    4
+ #define LV_ROW_SHADOW       5
+ #define LV_ROW_FADE         6
+-#define LV_ROW_COUNT        7
++#define LV_ROW_DETAIL       7
++#define LV_ROW_COUNT        8
++
++/* Main-page geometry: the six existing rows shrink to 39px so DETAIL can sit
++ * at y=345..384; the footer divider stays at y=389. */
++#define LV_MAIN_PARAM_Y0    88
++#define LV_MAIN_PARAM_STEP  43
++#define LV_MAIN_PARAM_H     39
++#define LV_MAIN_DETAIL_Y    345
++#define LV_MAIN_DETAIL_H    39
++
++/* DETAIL subpage rows (46px, 50px stride, same style as the old param rows). */
++#define LV_DETAIL_PAGE_ROW_Y0    35
++#define LV_DETAIL_PAGE_ROW_STEP  50
++#define LV_DETAIL_PAGE_ROW_H     46
++#define LV_DETAIL_ROW_LEVEL      0
++#define LV_DETAIL_ROW_MODE       1
++#define LV_DETAIL_ROW_VH         2
++#define LV_DETAIL_ROW_BW         3
++#define LV_DETAIL_ROW_LIMIT      4
++#define LV_DETAIL_ROW_CRISP      5
++#define LV_DETAIL_ROW_HI         6
++#define LV_DETAIL_ROW_COUNT      7
++
++/* Panel pages */
++#define LV_PAGE_MAIN        0
++#define LV_PAGE_DETAIL      1
+ 
+ #define LONG_PRESS_MS       450u
+ #define REP_DELAY_MS        320u
+@@ -74,6 +101,19 @@ static int g_cur_fade;
+  * so the SAT row is shown disabled instead of silently ignoring changes. */
+ static volatile int g_cur_mono;
+ 
++/* LUT Detail (PP Detail group) values, UI option indices in both directions. */
++static int g_cur_detail_level; /* 0..14 => -7..+7 */
++static int g_cur_detail_mode;  /* 0=Auto 1=Manual */
++static int g_cur_detail_vh;    /* 0..4 => -2..+2 */
++static int g_cur_detail_bw;    /* 0..4 => Type1..Type5 */
++static int g_cur_detail_limit; /* 0..7 */
++static int g_cur_detail_crisp; /* 0..7 */
++static int g_cur_detail_hi;    /* 0..4 */
++
++/* 0 = main page, 1 = DETAIL subpage. */
++static int g_page;
++static int g_detail_focus;
++
+ /* Snapshot for MENU cancel-restore */
+ static int g_snap_lut;
+ static int g_snap_str;
+@@ -82,6 +122,13 @@ static int g_snap_sat;
+ static int g_snap_hi;
+ static int g_snap_sh;
+ static int g_snap_fade;
++static int g_snap_detail_level;
++static int g_snap_detail_mode;
++static int g_snap_detail_vh;
++static int g_snap_detail_bw;
++static int g_snap_detail_limit;
++static int g_snap_detail_crisp;
++static int g_snap_detail_hi;
+ 
+ /* Deferred launch from Tab 7 menu */
+ static struct a7r3_menu_exit_sm g_menu_exit;
+@@ -134,6 +181,38 @@ static const uint8_t k_fade_w10[10] = {
+ /* Distances from the centre for the 13-step bipolar axes (A7R3A uses 0..12). */
+ static const uint8_t k_bip_off[7] = { 0u, 12u, 25u, 37u, 49u, 62u, 74u };
+ 
++/* Detail subpage labels (Chinese glyphs, same 13px face as the other rows)
++ * and value strings (ASCII, scale 2, same as the other rows). */
++static const char *const k_detail_level_labels[15] = {
++    "-7", "-6", "-5", "-4", "-3", "-2", "-1", "0",
++    "+1", "+2", "+3", "+4", "+5", "+6", "+7"
++};
++
++static const char *const k_detail_mode_labels[2] = { "Auto", "Manual" };
++static const char *const k_detail_vh_labels[5] = { "-2", "-1", "0", "+1", "+2" };
++static const char *const k_detail_bw_labels[5] = {
++    "Type1", "Type2", "Type3", "Type4", "Type5"
++};
++static const struct lv_glyph *const k_detail_row_glyphs[7] = {
++    &LV_GLYPH_DET_LEVEL, &LV_GLYPH_DET_MODE, &LV_GLYPH_DET_VH,
++    &LV_GLYPH_DET_BW, &LV_GLYPH_DET_LIMIT, &LV_GLYPH_DET_CRISP,
++    &LV_GLYPH_DET_HI
++};
++
++/* Track geometry for the 15-step and 5-step bipolar Detail axes. */
++static const uint8_t k_bip15_off[8] = { 0u, 11u, 21u, 32u, 42u, 53u, 63u, 74u };
++static const uint8_t k_bip5_off[3] = { 0u, 37u, 74u };
++
++/* Left-anchored track widths for 0..7, 0..4 and Auto/Manual (0..1). */
++static const uint8_t k_lin8_w[8] = { 0u, 21u, 42u, 63u, 85u, 106u, 127u, 148u };
++static const uint8_t k_lin5_w[5] = { 0u, 37u, 74u, 111u, 148u };
++static const uint8_t k_lin2_w[2] = { 74u, 148u };
++
++static int detail_ui_enabled(void)
++{
++    return g_cur_lut > 0 && a7r3_lut_get_abi() >= 3;
++}
++
+ static char *append_str(char *dst, const char *src)
+ {
+     while (*src)
+@@ -190,6 +269,13 @@ static void read_current_lut_state(void)
+     g_cur_sh   = a7r3_lut_get_shadows();
+     g_cur_fade = a7r3_lut_get_fade();
+     g_cur_mono = (g_cur_lut > 0) ? a7r3_lut_is_mono(g_cur_lut) : 0;
++    g_cur_detail_level = a7r3_lut_detail_get_level();
++    g_cur_detail_mode  = a7r3_lut_detail_get_mode();
++    g_cur_detail_vh    = a7r3_lut_detail_get_vh();
++    g_cur_detail_bw    = a7r3_lut_detail_get_bw();
++    g_cur_detail_limit = a7r3_lut_detail_get_limit();
++    g_cur_detail_crisp = a7r3_lut_detail_get_crisp();
++    g_cur_detail_hi    = a7r3_lut_detail_get_hi();
+ }
+ 
+ static void save_lut_snapshot(void)
+@@ -202,6 +288,13 @@ static void save_lut_snapshot(void)
+     g_snap_hi   = g_cur_hi;
+     g_snap_sh   = g_cur_sh;
+     g_snap_fade = g_cur_fade;
++    g_snap_detail_level = g_cur_detail_level;
++    g_snap_detail_mode  = g_cur_detail_mode;
++    g_snap_detail_vh    = g_cur_detail_vh;
++    g_snap_detail_bw    = g_cur_detail_bw;
++    g_snap_detail_limit = g_cur_detail_limit;
++    g_snap_detail_crisp = g_cur_detail_crisp;
++    g_snap_detail_hi    = g_cur_detail_hi;
+ }
+ 
+ static void restore_lut_snapshot(void)
+@@ -213,6 +306,13 @@ static void restore_lut_snapshot(void)
+     a7r3_lut_set_highlights(g_snap_hi);
+     a7r3_lut_set_shadows(g_snap_sh);
+     a7r3_lut_set_fade(g_snap_fade);
++    a7r3_lut_detail_set_level(g_snap_detail_level);
++    a7r3_lut_detail_set_mode(g_snap_detail_mode);
++    a7r3_lut_detail_set_vh(g_snap_detail_vh);
++    a7r3_lut_detail_set_bw(g_snap_detail_bw);
++    a7r3_lut_detail_set_limit(g_snap_detail_limit);
++    a7r3_lut_detail_set_crisp(g_snap_detail_crisp);
++    a7r3_lut_detail_set_hi(g_snap_detail_hi);
+     read_current_lut_state();
+ }
+ 
+@@ -235,6 +335,13 @@ static void draw_right_ascii(int right_x, int y, const char *s, uint16_t color,
+     draw_text_ascii(right_x - px_w, y, s, color, scale);
+ }
+ 
++static void draw_center_ascii(int y, const char *s, uint16_t color, int scale)
++{
++    int len = str_len_max(s, 32);
++    int px_w = (len > 0) ? (len * 6 * scale - scale) : 0;
++    draw_text_ascii((LV_PANEL_W - px_w) >> 1, y, s, color, scale);
++}
++
+ static void render_header(void)
+ {
+     int total = a7r3_lut_count();
+@@ -249,7 +356,10 @@ static void render_header(void)
+ 
+     draw_glyph(10, 5, &LV_GLYPH_TITLE, COL_TEXT);
+ 
+-    if (g_cur_lut <= 0 || max_idx <= 0) {
++    if (g_page == LV_PAGE_DETAIL) {
++        draw_glyph(LV_PANEL_W - 10 - (int)LV_GLYPH_LUT_DETAIL.w, 7,
++                   &LV_GLYPH_LUT_DETAIL, COL_ACCENT);
++    } else if (g_cur_lut <= 0 || max_idx <= 0) {
+         p = append_str(p, "OFF");
+         *p = '\0';
+         draw_right_ascii(LV_PANEL_W - 10, 11, badge, COL_DIM, 1);
+@@ -330,10 +440,10 @@ static void render_param_row(int row_idx, int ry, const struct lv_glyph *label,
+     /* mode: 0 = strength, 1 = bipolar (0..6, center=3), 2 = fade (0..9) */
+     const int rx = 6;
+     const int rw = LV_PANEL_W - 12; /* 156 */
+-    const int rh = 46;
++    const int rh = LV_MAIN_PARAM_H;
+     const int bar_x = 10;
+     const int bar_w = 148;
+-    const int bar_y = ry + 30;
++    const int bar_y = ry + 28;
+     const int bar_h = 8;
+     int enabled = (g_cur_lut > 0) && !(row_idx == LV_ROW_SAT && g_cur_mono);
+     int sel = (enabled && g_focus == row_idx);
+@@ -410,6 +520,220 @@ static void render_param_row(int row_idx, int ry, const struct lv_glyph *label,
+     }
+ }
+ 
++static void clamp_detail_values(void)
++{
++    if (g_cur_detail_level < 0) g_cur_detail_level = 0;
++    else if (g_cur_detail_level > 14) g_cur_detail_level = 14;
++    if (g_cur_detail_mode < 0) g_cur_detail_mode = 0;
++    else if (g_cur_detail_mode > 1) g_cur_detail_mode = 1;
++    if (g_cur_detail_vh < 0) g_cur_detail_vh = 0;
++    else if (g_cur_detail_vh > 4) g_cur_detail_vh = 4;
++    if (g_cur_detail_bw < 0) g_cur_detail_bw = 0;
++    else if (g_cur_detail_bw > 4) g_cur_detail_bw = 4;
++    if (g_cur_detail_limit < 0) g_cur_detail_limit = 0;
++    else if (g_cur_detail_limit > 7) g_cur_detail_limit = 7;
++    if (g_cur_detail_crisp < 0) g_cur_detail_crisp = 0;
++    else if (g_cur_detail_crisp > 7) g_cur_detail_crisp = 7;
++    if (g_cur_detail_hi < 0) g_cur_detail_hi = 0;
++    else if (g_cur_detail_hi > 4) g_cur_detail_hi = 4;
++}
++
++/* Bipolar track: centre tick + fill from the centre for 15-step (LEVEL) and
++ * 5-step (V/H BAL, B/W BAL) Detail axes. `offsets` has max_steps+1 entries. */
++static void draw_detail_bipolar_track(int bar_y, int val, int center, int max_steps,
++                                      const uint8_t *offsets, int enabled,
++                                      uint16_t fill_col)
++{
++    const int bar_x = 10;
++    const int bar_w = 148;
++    const int bar_h = 8;
++    int cx = bar_x + (bar_w >> 1);
++
++    a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                          bar_x, bar_y, bar_w, bar_h,
++                          enabled ? COL_TRACK : COL_TRACK_DIS);
++    if (enabled) {
++        if (val < 0)
++            val = 0;
++        if (val > center + max_steps)
++            val = center + max_steps;
++        if (val < center) {
++            int off = (int)offsets[center - val];
++            a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                  cx - off, bar_y, off, bar_h, fill_col);
++        } else if (val > center) {
++            int off = (int)offsets[val - center];
++            a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                  cx, bar_y, off, bar_h, fill_col);
++        } else {
++            a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                  cx - 2, bar_y, 4, bar_h, fill_col);
++        }
++    }
++    a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                          cx - 1, bar_y - 2, 2, bar_h + 4,
++                          enabled ? COL_TICK : COL_DIS);
++}
++
++/* Left-anchored track for LIMIT/CRISPENING/HI DETAIL and Auto/Manual. */
++static void draw_detail_linear_track(int bar_y, int val, int maxv,
++                                     const uint8_t *widths, int enabled,
++                                     uint16_t fill_col)
++{
++    const int bar_x = 10;
++    const int bar_w = 148;
++    const int bar_h = 8;
++    int fw = 0;
++
++    a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                          bar_x, bar_y, bar_w, bar_h,
++                          enabled ? COL_TRACK : COL_TRACK_DIS);
++    if (enabled) {
++        if (val < 0)
++            val = 0;
++        if (val > maxv)
++            val = maxv;
++        fw = (int)widths[val];
++        if (fw > 0)
++            a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                  bar_x, bar_y, fw, bar_h, fill_col);
++    }
++}
++
++/* Main page row 7: "LUT细节" + right-aligned Level label + 15-step track. */
++static void render_detail_entry_row(void)
++{
++    const int rx = 6;
++    const int ry = LV_MAIN_DETAIL_Y;
++    const int rw = LV_PANEL_W - 12;
++    const int rh = LV_MAIN_DETAIL_H;
++    const int bar_y = ry + 28;
++    int enabled = detail_ui_enabled();
++    int sel = enabled && (g_focus == LV_ROW_DETAIL);
++    int lvl = g_cur_detail_level;
++    uint16_t bg = !enabled ? COL_ROW_DIS : (sel ? COL_ROW_SEL : COL_ROW_BG);
++    uint16_t fg = !enabled ? COL_DIS : (sel ? COL_ACCENT : COL_TEXT);
++    uint16_t fill_col = !enabled ? COL_DIS : (sel ? COL_ACCENT : COL_FILL_MUTED);
++
++    if (lvl < 0)
++        lvl = 0;
++    else if (lvl > 14)
++        lvl = 14;
++
++    a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                          rx, ry, rw, rh, bg);
++    if (sel) {
++        a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                rx, ry, rw, rh, 1, COL_ACCENT);
++        a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                              rx, ry, 3, rh, COL_ACCENT);
++    } else {
++        a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                rx, ry, rw, rh, 1, COL_BORDER);
++    }
++
++    draw_glyph(10, ry + 5, &LV_GLYPH_LUT_DETAIL, fg);
++    draw_text_ascii(10 + (int)LV_GLYPH_LUT_DETAIL.w + 4, ry + 6, ">", fg, 2);
++    draw_right_ascii(LV_PANEL_W - 10, ry + 6, k_detail_level_labels[lvl], fg, 2);
++    draw_detail_bipolar_track(bar_y, lvl, 7, 7, k_bip15_off, enabled, fill_col);
++}
++
++/* LUT细节 subpage row: same 13px Chinese glyph labels / scale-2 values as the
++ * main panel, plus a track matched to the row kind. Row 0 also appears on the
++ * main page. */
++static void render_detail_param_row(int row, int ry)
++{
++    const int rx = 6;
++    const int rw = LV_PANEL_W - 12;
++    const int rh = LV_DETAIL_PAGE_ROW_H;
++    const int bar_y = ry + 30;
++    int enabled = detail_ui_enabled();
++    int sel = enabled && (g_detail_focus == row);
++    uint16_t bg = !enabled ? COL_ROW_DIS : (sel ? COL_ROW_SEL : COL_ROW_BG);
++    uint16_t fg = !enabled ? COL_DIS : (sel ? COL_ACCENT : COL_TEXT);
++    uint16_t fill_col = !enabled ? COL_DIS : (sel ? COL_ACCENT : COL_FILL_MUTED);
++    const struct lv_glyph *label = k_detail_row_glyphs[row];
++    const char *val_str = "";
++    int val = 0;
++    int maxv = 0;
++    int track = 0; /* 1 = 15-step bipolar, 2 = 5-step bipolar, 3 = linear */
++
++    switch (row) {
++    case LV_DETAIL_ROW_LEVEL:
++        val_str = k_detail_level_labels[g_cur_detail_level];
++        val = g_cur_detail_level;
++        maxv = 14;
++        track = 1;
++        break;
++    case LV_DETAIL_ROW_MODE:
++        val_str = k_detail_mode_labels[g_cur_detail_mode];
++        val = g_cur_detail_mode;
++        maxv = 1;
++        track = 3;
++        break;
++    case LV_DETAIL_ROW_VH:
++        val_str = k_detail_vh_labels[g_cur_detail_vh];
++        val = g_cur_detail_vh;
++        maxv = 4;
++        track = 2;
++        break;
++    case LV_DETAIL_ROW_BW:
++        val_str = k_detail_bw_labels[g_cur_detail_bw];
++        val = g_cur_detail_bw;
++        maxv = 4;
++        track = 2;
++        break;
++    case LV_DETAIL_ROW_LIMIT:
++        val_str = k_fade_labels[g_cur_detail_limit];
++        val = g_cur_detail_limit;
++        maxv = 7;
++        track = 3;
++        break;
++    case LV_DETAIL_ROW_CRISP:
++        val_str = k_fade_labels[g_cur_detail_crisp];
++        val = g_cur_detail_crisp;
++        maxv = 7;
++        track = 3;
++        break;
++    case LV_DETAIL_ROW_HI:
++        val_str = k_fade_labels[g_cur_detail_hi];
++        val = g_cur_detail_hi;
++        maxv = 4;
++        track = 3;
++        break;
++    default:
++        break;
++    }
++
++    a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                          rx, ry, rw, rh, bg);
++    if (sel) {
++        a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                rx, ry, rw, rh, 1, COL_ACCENT);
++        a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                              rx, ry, 3, rh, COL_ACCENT);
++    } else {
++        a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
++                                rx, ry, rw, rh, 1, COL_BORDER);
++    }
++
++    draw_glyph(10, ry + 5, label, fg);
++    draw_right_ascii(LV_PANEL_W - 10, ry + 6, val_str, fg, 2);
++
++    if (track == 1) {
++        draw_detail_bipolar_track(bar_y, val, 7, 7, k_bip15_off, enabled, fill_col);
++    } else if (track == 2) {
++        draw_detail_bipolar_track(bar_y, val, 2, 2, k_bip5_off, enabled, fill_col);
++    } else {
++        if (row == LV_DETAIL_ROW_MODE)
++            draw_detail_linear_track(bar_y, val, maxv, k_lin2_w, enabled, fill_col);
++        else if (row == LV_DETAIL_ROW_HI)
++            draw_detail_linear_track(bar_y, val, maxv, k_lin5_w, enabled, fill_col);
++        else
++            draw_detail_linear_track(bar_y, val, maxv, k_lin8_w, enabled, fill_col);
++    }
++}
++
+ static void render_and_present(void)
+ {
+     int abi = a7r3_lut_get_abi();
+@@ -434,27 +758,52 @@ static void render_and_present(void)
+     if (sh_idx > 12) sh_idx = 12;
+     if (fad_idx < 0) fad_idx = 0;
+     if (fad_idx > 9) fad_idx = 9;
++    clamp_detail_values();
+ 
+     if (g_cur_lut <= 0)
+         g_focus = LV_ROW_LUT;
++    if (!detail_ui_enabled() && g_focus == LV_ROW_DETAIL)
++        g_focus = LV_ROW_LUT;
+ 
+     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                           0, 0, LV_PANEL_W, LV_PANEL_H, COL_BG);
+ 
+     render_header();
+-    render_lut_row();
+ 
+-    render_param_row(LV_ROW_STRENGTH,  88,  &LV_GLYPH_STRENGTH,  k_str_labels[str_idx],  str_idx, abi, 0);
+-    render_param_row(LV_ROW_CONTRAST,  138, &LV_GLYPH_CONTRAST,  k_lvl_labels[con_idx],  con_idx, abi, 1);
+-    render_param_row(LV_ROW_SAT,       188, &LV_GLYPH_SAT,       g_cur_mono ? "MONO" : k_lvl_labels[sat_idx], sat_idx, abi, 1);
+-    render_param_row(LV_ROW_HIGHLIGHT, 238, &LV_GLYPH_HIGHLIGHT, k_lvl_labels[hi_idx],   hi_idx,  abi, 1);
+-    render_param_row(LV_ROW_SHADOW,    288, &LV_GLYPH_SHADOW,    k_lvl_labels[sh_idx],   sh_idx,  abi, 1);
+-    render_param_row(LV_ROW_FADE,      338, &LV_GLYPH_FADE,      k_fade_labels[fad_idx], fad_idx, abi, 2);
++    if (g_page == LV_PAGE_DETAIL) {
++        int i;
++        for (i = 0; i < LV_DETAIL_ROW_COUNT; i++)
++            render_detail_param_row(i, LV_DETAIL_PAGE_ROW_Y0 +
++                                        i * LV_DETAIL_PAGE_ROW_STEP);
++    } else {
++        render_lut_row();
++
++        render_param_row(LV_ROW_STRENGTH,  LV_MAIN_PARAM_Y0,
++                         &LV_GLYPH_STRENGTH,  k_str_labels[str_idx],  str_idx, abi, 0);
++        render_param_row(LV_ROW_CONTRAST,  LV_MAIN_PARAM_Y0 + LV_MAIN_PARAM_STEP,
++                         &LV_GLYPH_CONTRAST,  k_lvl_labels[con_idx],  con_idx, abi, 1);
++        render_param_row(LV_ROW_SAT,       LV_MAIN_PARAM_Y0 + 2 * LV_MAIN_PARAM_STEP,
++                         &LV_GLYPH_SAT,       g_cur_mono ? "MONO" : k_lvl_labels[sat_idx],
++                         sat_idx, abi, 1);
++        render_param_row(LV_ROW_HIGHLIGHT, LV_MAIN_PARAM_Y0 + 3 * LV_MAIN_PARAM_STEP,
++                         &LV_GLYPH_HIGHLIGHT, k_lvl_labels[hi_idx],   hi_idx,  abi, 1);
++        render_param_row(LV_ROW_SHADOW,    LV_MAIN_PARAM_Y0 + 4 * LV_MAIN_PARAM_STEP,
++                         &LV_GLYPH_SHADOW,    k_lvl_labels[sh_idx],   sh_idx,  abi, 1);
++        render_param_row(LV_ROW_FADE,      LV_MAIN_PARAM_Y0 + 5 * LV_MAIN_PARAM_STEP,
++                         &LV_GLYPH_FADE,      k_fade_labels[fad_idx], fad_idx, abi, 2);
++
++        render_detail_entry_row();
++    }
+ 
+     /* Footer hint */
+     a7r3_draw_fill_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+                           0, 389, LV_PANEL_W, 1, COL_BORDER);
+-    draw_glyph((LV_PANEL_W - (int)LV_GLYPH_HINT.w) >> 1, 395, &LV_GLYPH_HINT, COL_DIM);
++    if (g_page == LV_PAGE_DETAIL) {
++        draw_glyph((LV_PANEL_W - (int)LV_GLYPH_DET_HINT.w) >> 1, 395,
++                   &LV_GLYPH_DET_HINT, COL_DIM);
++    } else {
++        draw_glyph((LV_PANEL_W - (int)LV_GLYPH_HINT.w) >> 1, 395, &LV_GLYPH_HINT, COL_DIM);
++    }
+ 
+     /* Outer border & live-view side gold accent edge */
+     a7r3_draw_stroke_rect_s(g_stage, LV_PANEL_W, LV_PANEL_W, LV_PANEL_H,
+@@ -479,9 +828,12 @@ static void open_panel(void)
+ 
+     save_lut_snapshot();
+     g_focus = LV_ROW_LUT;
++    g_page = LV_PAGE_MAIN;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
+     g_nav_head = g_nav_tail;
+     g_rep_down = 0;
+     g_rep_key = 0u;
++    g_rep_next_ms = 0u;
+     g_req_confirm_close = 0;
+     g_dirty = 0;
+     g_open = 1;
+@@ -504,8 +856,11 @@ static void close_panel(int commit)
+     }
+ 
+     g_open = 0;
++    g_page = LV_PAGE_MAIN;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
+     g_rep_down = 0;
+     g_rep_key = 0u;
++    g_rep_next_ms = 0u;
+     g_req_confirm_close = 0;
+     g_dirty = 0;
+     g_nav_head = g_nav_tail;
+@@ -613,6 +968,136 @@ static void adjust_focused(int delta)
+         }
+         break;
+ 
++    case LV_ROW_DETAIL:
++        if (!detail_ui_enabled())
++            return;
++        nv = g_cur_detail_level + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 14) nv = 14;
++        if (nv != g_cur_detail_level) {
++            a7r3_lut_detail_set_level(nv);
++            g_cur_detail_level = a7r3_lut_detail_get_level();
++            g_dirty = 1;
++        }
++        break;
++
++    default:
++        break;
++    }
++}
++
++static void clear_repeat_state(void)
++{
++    g_rep_down = 0;
++    g_rep_key = 0u;
++    g_rep_next_ms = 0u;
++    a7r3_dsb();
++}
++
++static void open_detail_page(void)
++{
++    if (!detail_ui_enabled())
++        return;
++    g_page = LV_PAGE_DETAIL;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
++    clear_repeat_state();
++    g_dirty = 1;
++}
++
++static void detail_back_to_main(void)
++{
++    g_page = LV_PAGE_MAIN;
++    g_focus = LV_ROW_DETAIL;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
++    clear_repeat_state();
++    g_dirty = 1;
++}
++
++static void adjust_detail_focused(int delta)
++{
++    int nv;
++
++    if (!detail_ui_enabled())
++        return;
++
++    switch (g_detail_focus) {
++    case LV_DETAIL_ROW_LEVEL:
++        nv = g_cur_detail_level + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 14) nv = 14;
++        if (nv != g_cur_detail_level) {
++            a7r3_lut_detail_set_level(nv);
++            g_cur_detail_level = a7r3_lut_detail_get_level();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_MODE:
++        nv = g_cur_detail_mode + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 1) nv = 1;
++        if (nv != g_cur_detail_mode) {
++            a7r3_lut_detail_set_mode(nv);
++            g_cur_detail_mode = a7r3_lut_detail_get_mode();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_VH:
++        nv = g_cur_detail_vh + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 4) nv = 4;
++        if (nv != g_cur_detail_vh) {
++            a7r3_lut_detail_set_vh(nv);
++            g_cur_detail_vh = a7r3_lut_detail_get_vh();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_BW:
++        nv = g_cur_detail_bw + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 4) nv = 4;
++        if (nv != g_cur_detail_bw) {
++            a7r3_lut_detail_set_bw(nv);
++            g_cur_detail_bw = a7r3_lut_detail_get_bw();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_LIMIT:
++        nv = g_cur_detail_limit + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 7) nv = 7;
++        if (nv != g_cur_detail_limit) {
++            a7r3_lut_detail_set_limit(nv);
++            g_cur_detail_limit = a7r3_lut_detail_get_limit();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_CRISP:
++        nv = g_cur_detail_crisp + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 7) nv = 7;
++        if (nv != g_cur_detail_crisp) {
++            a7r3_lut_detail_set_crisp(nv);
++            g_cur_detail_crisp = a7r3_lut_detail_get_crisp();
++            g_dirty = 1;
++        }
++        break;
++
++    case LV_DETAIL_ROW_HI:
++        nv = g_cur_detail_hi + delta;
++        if (nv < 0) nv = 0;
++        if (nv > 4) nv = 4;
++        if (nv != g_cur_detail_hi) {
++            a7r3_lut_detail_set_hi(nv);
++            g_cur_detail_hi = a7r3_lut_detail_get_hi();
++            g_dirty = 1;
++        }
++        break;
++
+     default:
+         break;
+     }
+@@ -623,10 +1108,61 @@ static void handle_nav_key(unsigned code)
+     if (!g_open)
+         return;
+ 
++    if (g_page == LV_PAGE_DETAIL && !detail_ui_enabled()) {
++        g_page = LV_PAGE_MAIN;
++        g_focus = LV_ROW_LUT;
++        g_dirty = 1;
++        return;
++    }
++
++    if (g_page == LV_PAGE_DETAIL) {
++        switch (code) {
++        case A7R3_KEY_UP:
++            if (g_cur_lut > 0) {
++                g_detail_focus = (g_detail_focus <= 0)
++                                     ? (LV_DETAIL_ROW_COUNT - 1)
++                                     : (g_detail_focus - 1);
++                g_dirty = 1;
++            }
++            break;
++
++        case A7R3_KEY_DOWN:
++            if (g_cur_lut > 0) {
++                g_detail_focus = (g_detail_focus + 1 >= LV_DETAIL_ROW_COUNT)
++                                     ? 0
++                                     : (g_detail_focus + 1);
++                g_dirty = 1;
++            }
++            break;
++
++        case A7R3_KEY_LEFT:
++            adjust_detail_focused(-1);
++            break;
++
++        case A7R3_KEY_RIGHT:
++            adjust_detail_focused(1);
++            break;
++
++        case A7R3_KEY_ENTER:
++            close_panel(1);
++            break;
++
++        case A7R3_KEY_MENU:
++            detail_back_to_main();
++            break;
++
++        default:
++            break;
++        }
++        return;
++    }
++
+     switch (code) {
+     case A7R3_KEY_UP:
+         if (g_cur_lut > 0) {
+-            g_focus = (g_focus <= 0) ? (LV_ROW_COUNT - 1) : (g_focus - 1);
++            g_focus = (g_focus <= 0)
++                          ? (detail_ui_enabled() ? (LV_ROW_COUNT - 1) : (LV_ROW_COUNT - 2))
++                          : (g_focus - 1);
+             g_dirty = 1;
+         }
+         break;
+@@ -634,6 +1170,8 @@ static void handle_nav_key(unsigned code)
+     case A7R3_KEY_DOWN:
+         if (g_cur_lut > 0) {
+             g_focus = (g_focus + 1 >= LV_ROW_COUNT) ? 0 : (g_focus + 1);
++            if (g_focus == LV_ROW_DETAIL && !detail_ui_enabled())
++                g_focus = 0;
+             g_dirty = 1;
+         }
+         break;
+@@ -647,7 +1185,10 @@ static void handle_nav_key(unsigned code)
+         break;
+ 
+     case A7R3_KEY_ENTER:
+-        close_panel(1);
++        if (g_focus == LV_ROW_DETAIL && detail_ui_enabled())
++            open_detail_page();
++        else
++            close_panel(1);
+         break;
+ 
+     case A7R3_KEY_MENU:
+@@ -763,6 +1304,8 @@ int a7r3_lut_view_install(void)
+     g_ready = 0;
+     g_open = 0;
+     g_focus = LV_ROW_LUT;
++    g_page = LV_PAGE_MAIN;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
+     a7r3_menu_exit_cancel(&g_menu_exit);
+     g_hold_down = 0;
+     g_hold_fired = 0;
+@@ -814,6 +1357,8 @@ void a7r3_lut_view_remove(void)
+     g_rep_key = 0u;
+     g_req_confirm_close = 0;
+     g_focus = LV_ROW_LUT;
++    g_page = LV_PAGE_MAIN;
++    g_detail_focus = LV_DETAIL_ROW_LEVEL;
+     a7r3_dsb();
+     g_installed = 0;
+     a7r3_log_str("SDK_LUTVIEW_REMOVED=1\n");
+diff --git a/local/modules/a7r3_lut_view_font.h b/local/modules/a7r3_lut_view_font.h
+index 470290c..6c5f741 100644
+--- a/local/modules/a7r3_lut_view_font.h
++++ b/local/modules/a7r3_lut_view_font.h
+@@ -1,5 +1,6 @@
+ /* Auto-generated by tools/gen_lut_view_font.py -- do not edit manually.
+- * Glyphs rendered from Source Han Sans SC (SIL OFL-1.1). */
++ * Original glyphs: Source Han Sans SC (SIL OFL-1.1).
++ * LUT Detail glyphs (*_DET_* / LUT_DETAIL): PingFang SC Medium (macOS system font). */
+ #ifndef A7R3_LUT_VIEW_FONT_H
+ #define A7R3_LUT_VIEW_FONT_H
+ 
+@@ -231,4 +232,200 @@ static const uint8_t g_lv_glyph_hint_data[1500] = {
+ };
+ static const struct lv_glyph LV_GLYPH_HINT = { 100u, 15u, g_lv_glyph_hint_data };
+ 
++/* LUT细节 (55x17) */
++static const uint8_t g_lv_glyph_lut_detail_data[935] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  5,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  7,  0,  0,  0,  7,  1,  0,  0,  0,  0,  0,
++     0,  0,  1,  4,  0,  0,  0,  0,  0,  0,  3,  3,  0,  0,  0,  0,  1,  4,  0,  4,  6,  6,  5,  5,  6,  6,  5,  0,  0, 13,  4,  0,  7, 10,  9,  9,  9, 10,  9,  0,  1,  7,  7,  9, 14,  7,  7,  7, 14,  9,  7,  7,  1,  0,  0,
++     0,  0,  2, 15,  1,  0,  0,  0,  0,  0, 11,  9,  0,  0,  0,  0,  5, 13,  0,  8, 11, 10, 14, 14, 10, 11,  8,  0,  4, 12,  0,  0, 13,  8,  6, 14,  7,  6, 15,  1,  2, 10, 10, 11, 15, 10, 10, 10, 15, 11, 10, 10,  2,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0, 10,  9,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9, 10,  0,  0,  0,  0, 10,  4,  5,  8, 10,  1,  0, 12,  1,  0, 12,  1,  0,  0,  0,  1,  8,  0,  0,  0,  8,  1,  0,  0,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0, 10,  9,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9, 10,  0,  1,  0,  4, 15,  7, 13,  3, 11,  2,  0, 12,  1,  0, 13,  1,  0,  6, 10,  9,  9,  9,  9,  9,  9,  9,  9,  1,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0, 10,  9,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9, 10,  0,  0,  0,  4,  8, 12, 10,  0, 12,  5,  3, 13,  4,  3, 13,  1,  0,  4,  8,  7,  8, 15,  9,  7,  7,  7, 15,  2,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0, 10,  9,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9, 10,  0,  0,  0,  0,  0, 11,  1,  0, 12, 12, 11, 15, 12, 11, 14,  1,  0,  0,  0,  0,  0, 13,  1,  0,  0,  0, 12,  2,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0, 10,  9,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9, 10,  0,  0,  0,  0,  9, 10,  7,  6, 11,  2,  0, 12,  1,  0, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  1, 13,  1,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0,  0,  8, 11,  0,  0,  0,  0,  7, 12,  0,  0,  0,  0,  9, 10,  0,  0,  0,  2, 14, 11,  9,  4, 11,  2,  0, 12,  2,  1, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  2, 14,  1,  0,  0,  0,
++     0,  0,  2, 15,  2,  1,  1,  1,  1,  0,  2, 15,  5,  0,  0,  3, 14,  6,  0,  0,  0,  0,  9, 10,  0,  0,  0,  0,  0,  0,  0,  2, 12,  1,  0, 12,  0,  0, 12,  1,  0,  0,  0,  0,  1, 13,  2,  3, 11, 13, 10,  0,  0,  0,  0,
++     0,  0,  2, 14, 13, 13, 13, 13, 13,  5,  0,  5, 13, 12, 12, 14,  8,  0,  0,  0,  0,  0,  9,  9,  0,  0,  0,  2,  7, 10, 13,  7, 11, 10,  8, 15,  9,  9, 14,  1,  0,  0,  0,  0,  1, 13,  2,  1,  4,  3,  0,  0,  0,  0,  0,
++     0,  0,  0,  1,  1,  1,  1,  1,  1,  0,  0,  0,  0,  3,  3,  1,  0,  0,  0,  0,  0,  0,  1,  1,  0,  0,  0,  4, 10,  6,  1,  0, 12,  9,  7,  7,  7,  8, 14,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  0,  4,  1,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_LUT_DETAIL = { 55u, 17u, g_lv_glyph_lut_detail_data };
++
++/* 细节等级 (56x17) */
++static const uint8_t g_lv_glyph_det_level_data[952] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  5,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  7,  0,  0,  0,  7,  1,  0,  0,  0,  0,  0,  7,  2,  0,  0,  0,  6,  4,  0,  0,  0,  0,  0,  0,  3,  6,  0,  2,  2,  2,  3,  3,  2,  0,  0,  0,  0,
++     0,  0,  0,  0, 13,  4,  0,  7, 10,  9,  9,  9, 10,  9,  0,  1,  7,  7,  9, 14,  7,  7,  7, 14,  9,  7,  7,  1,  0,  3, 15, 12,  9, 10,  4, 13, 14, 10, 10, 10,  1,  0,  0, 10, 10,  0,  9, 14, 13, 11, 12, 13,  0,  0,  0,  0,
++     0,  0,  0,  4, 12,  0,  0, 13,  8,  6, 14,  7,  6, 15,  1,  2, 10, 10, 11, 15, 10, 10, 10, 15, 11, 10, 10,  2,  1, 13,  7, 11, 11,  3,  7, 10,  4, 15,  5,  3,  0,  0,  2, 14,  2,  0,  0,  9,  8,  0,  5, 11,  0,  0,  0,  0,
++     0,  0,  0, 10,  4,  5,  8, 10,  1,  0, 12,  1,  0, 12,  1,  0,  0,  0,  1,  8,  0,  0,  0,  8,  1,  0,  0,  0,  2,  8,  0,  2,  7,  0,  9,  2,  0,  6,  3,  0,  0,  0,  9,  7,  0, 11,  0,  9,  7,  0,  8,  8,  0,  0,  0,  0,
++     0,  0,  4, 15,  7, 13,  3, 11,  2,  0, 12,  1,  0, 13,  1,  0,  6, 10,  9,  9,  9,  9,  9,  9,  9,  9,  1,  0,  0,  0,  9, 11, 10, 12, 15, 11, 11, 11,  8,  0,  0,  4, 15,  8, 12,  9,  0, 11,  9,  0, 10, 12,  7,  0,  0,  0,
++     0,  0,  4,  8, 12, 10,  0, 12,  5,  3, 13,  4,  3, 13,  1,  0,  4,  8,  7,  8, 15,  9,  7,  7,  7, 15,  2,  0,  0,  0,  1,  2,  2,  3, 14,  3,  2,  2,  1,  0,  0,  3,  7,  9, 14,  1,  0, 12, 13,  0,  4,  9, 13,  0,  0,  0,
++     0,  0,  0,  0, 11,  1,  0, 12, 12, 11, 15, 12, 11, 14,  1,  0,  0,  0,  0,  0, 13,  1,  0,  0,  0, 12,  2,  0,  3, 11, 10, 10, 10, 11, 15, 10, 10, 10, 10, 11,  3,  0,  0, 10,  3,  0,  1, 12, 12,  3,  0,  6,  9,  0,  0,  0,
++     0,  0,  0,  9, 10,  7,  6, 11,  2,  0, 12,  1,  0, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  1, 13,  1,  0,  1,  3,  3,  3,  3,  3,  2,  2,  6, 13,  3,  3,  1,  1, 11, 14,  8, 10,  4, 11,  5, 10,  0, 13,  5,  0,  0,  0,
++     0,  0,  2, 14, 11,  9,  4, 11,  2,  0, 12,  2,  1, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  2, 14,  1,  0,  0,  4,  9,  8,  9,  9,  9,  9, 11, 14,  9,  6,  0,  2, 11,  9,  7,  2,  8, 10,  0,  9, 11, 12,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  2, 12,  1,  0, 12,  0,  0, 12,  1,  0,  0,  0,  0,  1, 13,  2,  3, 11, 13, 10,  0,  0,  0,  2,  5,  9,  5,  5,  5,  5,  8, 13,  5,  3,  0,  0,  0,  0,  2,  3, 12,  5,  0,  5, 15,  6,  0,  0,  0,  0,
++     0,  0,  2,  7, 10, 13,  7, 11, 10,  8, 15,  9,  9, 14,  1,  0,  0,  0,  0,  1, 13,  2,  1,  4,  3,  0,  0,  0,  0,  0,  0,  9,  9,  0,  0,  0,  3, 12,  0,  0,  0,  4, 10, 12, 12, 11, 12,  0,  6, 14,  9, 13,  5,  0,  0,  0,
++     0,  0,  4, 10,  6,  1,  0, 12,  9,  7,  7,  7,  8, 14,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 10,  2,  4,  9, 12, 11,  0,  0,  0,  4,  8,  3,  0, 12,  3,  8, 14,  4,  0,  4, 14,  4,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  0,  4,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  7,  6,  2,  0,  0,  0,  0,  0,  0,  0,  1,  0,  2,  1,  0,  0,  0,  1,  1,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_LEVEL = { 56u, 17u, g_lv_glyph_det_level_data };
++
++/* 模式 (30x17) */
++static const uint8_t g_lv_glyph_det_mode_data[510] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  5,  3,  0,  0,  6,  2,  0,  4,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  8,  1,  4,  3,  0,  0,  0,  0,
++     0,  0,  0,  0, 11,  5,  4,  9, 15, 10,  6, 13, 13,  8,  3,  0,  0,  0,  0,  0,  0,  0, 13,  2,  4, 12,  0,  0,  0,  0,
++     0,  0,  0,  2, 11,  7,  4,  5, 11,  6,  2, 10,  9,  5,  2,  1,  6,  6,  6,  6,  6,  6, 14,  8,  5, 12,  8,  1,  0,  0,
++     0,  0,  2, 11, 14, 13,  7,  3,  9,  7,  6,  8,  8,  2,  0,  2, 10, 10, 10, 10, 10, 10, 14, 12, 10,  9, 10,  2,  0,  0,
++     0,  0,  0,  0, 14,  6,  0, 13,  9,  7,  8,  7, 12,  8,  0,  0,  0,  0,  0,  0,  0,  0, 11,  5,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  4, 15, 13,  1, 11,  9,  8,  8,  8, 12,  8,  0,  1,  5,  5,  4,  5,  6,  2, 10,  8,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  9, 12, 10, 10, 12,  8,  5,  5,  5, 11,  9,  0,  1, 10, 10, 14, 12, 10,  4,  7, 10,  0,  0,  0,  0,  0,  0,
++     0,  0,  6, 10,  9,  6,  3,  6,  7,  9, 13,  7,  8,  3,  0,  0,  0,  0, 10,  5,  0,  0,  5, 12,  0,  0,  0,  0,  0,  0,
++     0,  0,  7,  3,  9,  6,  4,  8,  7,  9, 13,  7,  7,  8,  3,  0,  1,  0, 11,  5,  0,  0,  1, 14,  2,  0,  0,  0,  0,  0,
++     0,  0,  0,  0, 10,  6,  5,  8,  8, 15,  9,  9,  7,  8,  3,  0,  0,  0, 11,  7,  5,  9,  0, 11,  8,  0,  8,  4,  0,  0,
++     0,  0,  0,  0, 10,  6,  0,  1, 10,  8,  1, 10,  7,  0,  0,  2,  9, 10, 14, 13, 10,  8,  0,  4, 14,  2, 13,  3,  0,  0,
++     0,  0,  0,  0, 10,  6,  7, 14,  8,  0,  0,  2,  9, 13,  3,  1,  7,  5,  2,  0,  0,  0,  0,  0,  8, 15,  9,  0,  0,  0,
++     0,  0,  0,  0,  3,  2,  2,  1,  0,  0,  0,  0,  0,  3,  2,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  3,  1,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_MODE = { 30u, 17u, g_lv_glyph_det_mode_data };
++
++/* V/H 平衡 (59x17) */
++static const uint8_t g_lv_glyph_det_vh_data[1003] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  6,  5,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  2,  2,  2,  2,  1,  2,  2,  2,  2,  1,  0,  0,  0,  4,  4,  0,  7,  5,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  4,  2,  0,  0,  0,  0,  0,  5,  1,  0,  0,  0,  0, 13,  3,  1,  5,  0,  0,  0,  0,  0,  3,  2,  0,  0,  0,  0,  0,  0,  9, 12, 12, 13, 13, 15, 13, 13, 12, 12,  9,  0,  0,  0, 14,  4,  3, 15, 12, 11,  2,  6, 11, 11,  3,  0,  0,
++     0,  0, 12,  9,  0,  0,  0,  0,  4, 15,  1,  0,  0,  0,  5, 11,  0,  2, 15,  1,  0,  0,  0,  0, 11,  8,  0,  0,  0,  0,  0,  0,  1,  3,  1,  1,  2, 14,  1,  1,  1,  4,  1,  0,  0, 10,  9,  2, 14,  5,  5, 13,  1,  2,  4,  4,  1,  0,  0,
++     0,  0,  5, 14,  0,  0,  0,  0, 10, 10,  0,  0,  0,  0, 10,  6,  0,  2, 14,  1,  0,  0,  0,  0, 11,  8,  0,  0,  0,  0,  0,  0,  0, 12,  5,  0,  2, 13,  1,  0,  4, 13,  0,  0,  6, 13,  0,  5, 14,  9, 13, 11, 10,  0,  0,  0,  0,  0,  0,
++     0,  0,  1, 14,  4,  0,  0,  1, 14,  4,  0,  0,  0,  2, 13,  1,  0,  2, 14,  0,  0,  0,  0,  0, 10,  8,  0,  0,  0,  0,  0,  0,  0,  7, 13,  0,  2, 13,  1,  0, 12,  8,  0,  0,  3,  0,  7,  9, 10,  4, 11,  3, 11,  7,  8,  8,  4,  0,  0,
++     0,  0,  0, 10, 10,  0,  0,  5, 13,  0,  0,  0,  0,  7,  9,  0,  0,  2, 15,  6,  5,  5,  5,  5, 13,  8,  0,  0,  0,  0,  0,  0,  0,  0, 11,  1,  1, 13,  0,  1, 11,  0,  0,  0,  0,  1, 13,  3, 12, 10, 13, 10, 12,  6, 13, 13,  4,  0,  0,
++     0,  0,  0,  4, 14,  1,  0, 11,  9,  0,  0,  0,  0, 12,  4,  0,  0,  2, 15, 11, 11, 11, 11, 10, 14,  7,  0,  0,  0,  0,  0,  1,  5,  5,  5,  5,  6, 14,  5,  5,  5,  5,  5,  1,  1, 14, 13,  1, 12,  4, 11,  4, 12,  0,  7,  8,  0,  0,  0,
++     0,  0,  0,  0, 13,  5,  0, 14,  3,  0,  0,  0,  4, 12,  0,  0,  0,  2, 15,  0,  0,  0,  0,  0, 11,  8,  0,  0,  0,  0,  0,  3, 11, 11, 11, 10, 11, 15, 11, 11, 11, 11, 11,  2,  5, 11, 11,  0,  8, 10, 14, 10,  8,  0,  8,  9,  0,  0,  0,
++     0,  0,  0,  0,  8, 10,  6, 12,  0,  0,  0,  0, 10,  7,  0,  0,  0,  2, 14,  1,  0,  0,  0,  0, 11,  8,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1, 13,  0,  0,  0,  0,  0,  0,  0,  2, 11,  3,  7,  7, 13,  7,  7,  2,  7,  9,  0,  0,  0,
++     0,  0,  0,  0,  2, 14, 14,  6,  0,  0,  0,  1, 13,  2,  0,  0,  0,  2, 15,  1,  0,  0,  0,  0, 11,  8,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 13,  1,  0,  0,  0,  0,  0,  0,  3, 11,  4,  8, 12, 15,  8,  9,  2,  7,  9,  0,  0,  0,
++     0,  0,  0,  0,  0, 11, 15,  1,  0,  0,  0,  6, 10,  0,  0,  0,  0,  2, 14,  1,  0,  0,  0,  0, 10,  8,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 13,  1,  0,  0,  0,  0,  0,  0,  3, 12,  0,  1, 12, 10, 10,  2,  0,  7,  9,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  1,  0,  0,  0,  0, 12,  5,  0,  0,  0,  0,  0,  1,  0,  0,  0,  0,  0,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 14,  1,  0,  0,  0,  0,  0,  0,  3, 12,  3, 13,  7,  0,  7, 10,  4, 13,  7,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  4,  0,  0,  0,  0,  0,  0,  0,  1,  4,  1,  2,  0,  0,  0,  0,  3,  5,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_VH = { 59u, 17u, g_lv_glyph_det_vh_data };
++
++/* B/W 平衡 (62x17) */
++static const uint8_t g_lv_glyph_det_bw_data[1054] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  8,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  2,  2,  2,  2,  1,  2,  2,  2,  2,  1,  0,  0,  0,  4,  4,  0,  7,  5,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  1,  5,  6,  6,  6,  5,  1,  0,  0,  0,  0,  0,  0,  7, 10,  2,  4,  0,  0,  0,  1,  5,  1,  0,  0,  0,  4,  3,  0,  0,  0,  0,  0,  9, 12, 12, 13, 13, 15, 13, 13, 12, 12,  9,  0,  0,  0, 14,  4,  3, 15, 12, 11,  2,  6, 11, 11,  3,  0,  0,
++     0,  0,  2, 15, 10, 10, 10, 11, 14,  4,  0,  0,  0,  0,  0, 12,  3,  4, 15,  1,  0,  0,  4, 15,  6,  0,  0,  0, 14,  6,  0,  0,  0,  0,  0,  1,  3,  1,  1,  2, 14,  1,  1,  1,  4,  1,  0,  0, 10,  9,  2, 14,  5,  5, 13,  1,  2,  4,  4,  1,  0,  0,
++     0,  0,  2, 14,  0,  0,  0,  0,  7, 13,  0,  0,  0,  0,  3, 12,  0,  0, 14,  4,  0,  0,  8, 15,  9,  0,  0,  3, 15,  1,  0,  0,  0,  0,  0,  0, 12,  5,  0,  2, 13,  1,  0,  4, 13,  0,  0,  6, 13,  0,  5, 14,  9, 13, 11, 10,  0,  0,  0,  0,  0,  0,
++     0,  0,  2, 14,  0,  0,  0,  0,  5, 13,  0,  0,  0,  0,  9,  8,  0,  0, 11,  9,  0,  0, 12,  7, 12,  1,  0,  8, 12,  0,  0,  0,  0,  0,  0,  0,  7, 13,  0,  2, 13,  1,  0, 12,  8,  0,  0,  3,  0,  7,  9, 10,  4, 11,  3, 11,  7,  8,  8,  4,  0,  0,
++     0,  0,  2, 15,  6,  5,  5,  6, 12,  5,  0,  0,  0,  1, 13,  2,  0,  0,  7, 12,  0,  2, 13,  1, 12,  4,  0, 11,  8,  0,  0,  0,  0,  0,  0,  0,  0, 11,  1,  1, 13,  0,  1, 11,  0,  0,  0,  0,  1, 13,  3, 12, 10, 13, 10, 12,  6, 13, 13,  4,  0,  0,
++     0,  0,  2, 15, 11, 10, 10, 12, 14,  4,  0,  0,  0,  6, 11,  0,  0,  0,  2, 14,  0,  6, 11,  0, 10,  8,  0, 14,  3,  0,  0,  0,  0,  0,  1,  5,  5,  5,  5,  6, 14,  5,  5,  5,  5,  5,  1,  1, 14, 13,  1, 12,  4, 11,  4, 12,  0,  7,  8,  0,  0,  0,
++     0,  0,  2, 15,  1,  0,  0,  0,  4, 15,  2,  0,  0, 11,  5,  0,  0,  0,  0, 13,  4,  9,  8,  0,  6, 10,  3, 13,  0,  0,  0,  0,  0,  0,  3, 11, 11, 11, 10, 11, 15, 11, 11, 11, 11, 11,  2,  5, 11, 11,  0,  8, 10, 14, 10,  8,  0,  8,  9,  0,  0,  0,
++     0,  0,  2, 14,  1,  0,  0,  0,  0, 13,  5,  0,  3, 13,  1,  0,  0,  0,  0,  9, 10, 12,  3,  0,  2, 12, 10, 10,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1, 13,  0,  0,  0,  0,  0,  0,  0,  2, 11,  3,  7,  7, 13,  7,  7,  2,  7,  9,  0,  0,  0,
++     0,  0,  2, 15,  2,  1,  1,  1,  7, 15,  2,  0,  8,  9,  0,  0,  0,  0,  0,  4, 15, 12,  0,  0,  0, 11, 15,  5,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 13,  1,  0,  0,  0,  0,  0,  0,  3, 11,  4,  8, 12, 15,  8,  9,  2,  7,  9,  0,  0,  0,
++     0,  0,  2, 14, 13, 13, 13, 13, 12,  4,  0,  0, 12,  3,  0,  0,  0,  0,  0,  0, 14,  9,  0,  0,  0,  7, 15,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 13,  1,  0,  0,  0,  0,  0,  0,  3, 12,  0,  1, 12, 10, 10,  2,  0,  7,  9,  0,  0,  0,
++     0,  0,  0,  1,  1,  1,  1,  1,  0,  0,  0,  5, 12,  0,  0,  0,  0,  0,  0,  0,  1,  0,  0,  0,  0,  0,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2, 14,  1,  0,  0,  0,  0,  0,  0,  3, 12,  3, 13,  7,  0,  7, 10,  4, 13,  7,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  3,  3,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  4,  0,  0,  0,  0,  0,  0,  0,  1,  4,  1,  2,  0,  0,  0,  0,  3,  5,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_BW = { 62u, 17u, g_lv_glyph_det_bw_data };
++
++/* 限制 (30x17) */
++static const uint8_t g_lv_glyph_det_limit_data[510] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  2,  3,  3,  2,  1,  2,  3,  3,  3,  2,  1,  0,  0,  2,  1,  2,  7,  0,  0,  0,  0,  0,  1,  8,  0,  0,  0,
++     0,  0,  1, 13, 12, 12, 13,  7, 14, 12, 12, 11, 14,  6,  0,  0,  9,  8,  4, 13,  1,  1,  0,  4,  2,  1, 14,  1,  0,  0,
++     0,  0,  1, 13,  1,  3, 10,  6, 10,  0,  0,  0, 10,  7,  0,  1, 13, 14, 13, 15, 13, 13,  3, 10,  6,  0, 13,  1,  0,  0,
++     0,  0,  1, 13,  0,  8,  6,  4, 14, 10, 11, 10, 14,  7,  0,  6, 10,  0,  3, 12,  0,  0,  0, 10,  5,  0, 13,  1,  0,  0,
++     0,  0,  1, 13,  2, 11,  1,  6, 11,  2,  3,  2, 10,  7,  0,  4,  9,  8, 10, 14,  8,  9,  4, 10,  5,  0, 13,  1,  0,  0,
++     0,  0,  1, 12,  5, 13,  0,  6, 13,  7,  7,  7, 13,  7,  0,  3,  8,  8,  9, 14,  7,  8,  4, 10,  5,  0, 13,  1,  0,  0,
++     0,  0,  1, 13,  0, 10,  6,  5, 14,  8,  8,  8,  8,  2,  0,  0,  1,  3,  6, 13,  3,  2,  0, 10,  5,  0, 13,  1,  0,  0,
++     0,  0,  1, 13,  1,  2, 11,  7, 10,  0,  6,  2,  0, 10,  1,  0, 11, 12, 12, 15, 10, 14,  5,  9,  5,  0, 13,  1,  0,  0,
++     0,  0,  1, 13,  1,  2, 13,  7, 10,  1,  6, 13, 12,  7,  0,  0, 11,  3,  3, 12,  0, 10,  6, 10,  6,  0, 13,  1,  0,  0,
++     0,  0,  1, 12,  7, 14,  8,  6, 10,  0,  0, 12, 10,  0,  0,  0, 11,  4,  3, 12,  0,  9,  6,  5,  3,  1, 13,  1,  0,  0,
++     0,  0,  1, 13,  2,  2,  0,  6, 12,  7, 11,  3, 13,  8,  0,  0, 12,  4,  3, 12,  6, 14,  5,  0,  0,  1, 14,  1,  0,  0,
++     0,  0,  1, 14,  1,  0,  0,  7, 13,  9,  4,  0,  2, 13,  5,  0,  6,  2,  4, 12,  5,  6,  0,  4, 10, 12, 12,  0,  0,  0,
++     0,  0,  0,  4,  1,  0,  0,  1,  0,  0,  0,  0,  0,  0,  1,  0,  0,  0,  1,  4,  0,  0,  0,  1,  5,  4,  1,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_LIMIT = { 30u, 17u, g_lv_glyph_det_limit_data };
++
++/* 清晰化 (43x17) */
++static const uint8_t g_lv_glyph_det_crisp_data[731] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  4,  2,  0,  0,  1,  0,  4,  6,  0,  1,  0,  0,  0,  0,  0,  0,  0,  2,  6,  0,  0,  1,  4,  8,  1,  0,  0,  0,  0,  7,  2,  3,  5,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  7, 14,  3,  7, 11, 10, 13, 14, 10, 10, 10,  1,  1, 10, 10, 10,  0,  2, 12,  0,  6, 14, 11,  8,  1,  0,  0,  0,  3, 15,  1,  7, 11,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  7,  7,  2,  6,  6, 10, 12,  6,  6,  4,  0,  2, 13,  5, 13,  2,  4, 12,  1,  9,  8,  0,  0,  0,  0,  0,  0, 12,  8,  0,  7, 10,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  1,  3,  0,  0,  0,  8,  7, 11, 13,  7,  8,  3,  0,  2, 11,  0, 10,  7, 12, 15,  8,  9,  6,  0,  0,  0,  0,  0,  7, 13,  0,  0,  7, 10,  0,  0,  8, 10,  0,  0,  0,
++     0,  0,  1, 13,  7,  1,  8,  8,  7, 11, 13,  7,  8,  8,  3,  2, 12,  1, 12,  1,  6, 13,  0,  8, 13, 10, 11,  5,  0,  5, 15, 10,  0,  0,  7, 11,  7, 13, 11,  3,  0,  0,  0,
++     0,  0,  0,  2, 13,  5,  5,  7,  7,  6,  6,  7,  6,  6,  2,  1, 14, 11, 14,  0, 10, 15,  5,  8,  9, 10, 12,  2,  5, 13,  9, 10,  0,  0,  6, 15,  9,  3,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0, 11,  9,  9,  9,  9, 12,  3,  0,  2, 12,  3, 11,  4, 12, 11, 10, 12,  4,  6,  8,  0,  5,  3,  5, 10,  0,  0,  7, 10,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  5,  4,  1, 14,  6,  6,  6,  6, 13,  5,  0,  2, 11,  0, 11, 12,  8, 10,  1, 10,  5,  7,  9,  0,  0,  0,  6, 10,  0,  0,  7, 10,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0, 12,  5,  0, 13,  8,  7,  7,  7, 13,  5,  0,  2, 12,  1, 12,  7,  3, 11,  0, 10,  4,  7,  9,  0,  1,  0,  6, 10,  0,  0,  7, 10,  0,  0,  0,  3,  1,  0,  0,
++     0,  0,  0,  3, 13,  0,  1, 13,  8,  7,  7,  7, 13,  5,  0,  2, 14, 12, 14,  0,  2, 11,  0, 12,  2,  7,  9,  0,  1,  0,  6, 10,  0,  0,  7, 10,  0,  0,  0, 10,  5,  0,  0,
++     0,  0,  0, 10,  9,  0,  1, 13,  6,  5,  5,  4, 12,  5,  0,  2, 12,  2, 11,  1,  2, 11,  1, 13,  0,  8,  9,  0,  1,  0,  6, 10,  0,  0,  7, 11,  0,  0,  1, 12,  3,  0,  0,
++     0,  0,  1, 12,  2,  0,  1, 13,  0,  0,  1,  8, 13,  3,  0,  1,  3,  0,  0,  0,  3, 11,  5, 11,  0,  8,  9,  0,  1,  0,  6, 11,  0,  0,  3, 14, 12, 11, 12, 12,  0,  0,  0,
++     0,  0,  0,  1,  0,  0,  0,  4,  1,  0,  1,  5,  3,  0,  0,  0,  0,  0,  0,  0,  1,  3,  1,  1,  0,  2,  2,  0,  0,  0,  2,  4,  0,  0,  0,  2,  3,  3,  3,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_CRISP = { 43u, 17u, g_lv_glyph_det_crisp_data };
++
++/* 高亮细节 (56x17) */
++static const uint8_t g_lv_glyph_det_hi_data[952] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  2,  8,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  4,  7,  0,  0,  0,  0,  0,  0,  0,  0,  5,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  7,  0,  0,  0,  7,  1,  0,  0,  0,  0,  0,
++     0,  0,  2,  9,  9,  9,  9, 10, 15,  9,  9,  9,  9,  9,  2,  1,  9,  9,  9,  9, 11, 15,  9,  9,  9,  9,  9,  1,  0,  0, 13,  4,  0,  7, 10,  9,  9,  9, 10,  9,  0,  1,  7,  7,  9, 14,  7,  7,  7, 14,  9,  7,  7,  1,  0,  0,
++     0,  0,  2,  7,  7,  7,  8,  7,  6,  7,  8,  7,  7,  7,  2,  0,  5,  6,  6,  7,  6,  5,  7,  7,  6,  6,  5,  1,  0,  4, 12,  0,  0, 13,  8,  6, 14,  7,  6, 15,  1,  2, 10, 10, 11, 15, 10, 10, 10, 15, 11, 10, 10,  2,  0,  0,
++     0,  0,  0,  0,  1, 10,  9,  9,  9,  9,  9, 10,  1,  0,  0,  0,  0,  1, 11,  9,  9,  9,  9,  9, 11,  1,  0,  0,  0, 10,  4,  5,  8, 10,  1,  0, 12,  1,  0, 12,  1,  0,  0,  0,  1,  8,  0,  0,  0,  8,  1,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  4, 14,  4,  4,  4,  4,  4, 14,  4,  0,  0,  0,  0,  3, 15,  6,  6,  6,  6,  6, 15,  3,  0,  0,  4, 15,  7, 13,  3, 11,  2,  0, 12,  1,  0, 13,  1,  0,  6, 10,  9,  9,  9,  9,  9,  9,  9,  9,  1,  0,  0,  0,
++     0,  0,  0,  0,  1,  9,  9,  9,  9,  9,  9,  9,  1,  0,  0,  0,  0,  0,  7,  8,  8,  8,  8,  8,  7,  0,  0,  0,  4,  8, 12, 10,  0, 12,  5,  3, 13,  4,  3, 13,  1,  0,  4,  8,  7,  8, 15,  9,  7,  7,  7, 15,  2,  0,  0,  0,
++     0,  0,  0,  5,  9,  8,  8,  8,  8,  8,  8,  8,  9,  5,  0,  0,  7, 10,  8,  8,  9,  9,  8,  8,  8, 10,  7,  0,  0,  0, 11,  1,  0, 12, 12, 11, 15, 12, 11, 14,  1,  0,  0,  0,  0,  0, 13,  1,  0,  0,  0, 12,  2,  0,  0,  0,
++     0,  0,  0, 10, 11,  6,  7,  7,  7,  7,  7,  6, 11, 10,  0,  0, 13,  8,  5,  6,  6,  5,  6,  6,  5,  9, 13,  0,  0,  9, 10,  7,  6, 11,  2,  0, 12,  1,  0, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  1, 13,  1,  0,  0,  0,
++     0,  0,  0, 10,  5,  0, 11,  9,  8,  9, 11,  0,  5, 10,  0,  0,  8,  2,  0,  7,  7,  0,  7,  7,  0,  2,  7,  0,  2, 14, 11,  9,  4, 11,  2,  0, 12,  2,  1, 13,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  2, 14,  1,  0,  0,  0,
++     0,  0,  0, 10,  6,  1, 13,  3,  2,  3, 13,  2,  6, 10,  0,  0,  0,  0,  0, 10,  8,  0,  9,  9,  0,  0,  1,  0,  0,  0,  0,  0,  2, 12,  1,  0, 12,  0,  0, 12,  1,  0,  0,  0,  0,  1, 13,  2,  3, 11, 13, 10,  0,  0,  0,  0,
++     0,  0,  0, 10,  6,  0, 11, 10, 10, 10, 11,  0,  6, 10,  0,  0,  0,  0,  6, 13,  2,  0,  9,  9,  0,  0, 12,  2,  1,  7, 10, 13,  7, 11, 10,  8, 15,  9,  9, 14,  1,  0,  0,  0,  0,  1, 13,  2,  1,  4,  3,  0,  0,  0,  0,  0,
++     0,  0,  0, 10,  7,  0,  0,  0,  0,  0,  1,  8, 13,  7,  0,  1,  9, 12, 11,  3,  0,  0,  6, 14, 10, 11, 12,  0,  4, 10,  6,  1,  0, 12,  9,  7,  7,  7,  8, 14,  1,  0,  0,  0,  0,  1, 13,  2,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  3,  2,  0,  0,  0,  0,  0,  0,  6,  4,  0,  0,  0,  5,  3,  0,  0,  0,  0,  0,  3,  4,  4,  1,  0,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  3,  0,  0,  0,  0,  0,  0,  4,  1,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_HI = { 56u, 17u, g_lv_glyph_det_hi_data };
++
++/* OK确认  MENU返回 (103x15) */
++static const uint8_t g_lv_glyph_det_hint_data[1545] = {
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  1,  0,  1,  0,  1,  5,  0,  0,  0,  0,  0,  3,  1,  0,  0,  0,  1,  5,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  2,  0,  0,  0,  0,  1,  2,  5,  2,  0,  0,  0,  1,  1,  1,  1,  1,  1,  0,  0,  0,  0,
++     0,  0,  0,  0,  3,  8,  9,  6,  0,  0,  0,  4,  2,  0,  0,  0,  5,  2,  3, 11, 12, 12,  3,  7, 14,  9, 10,  3,  0,  0,  6, 12,  2,  0,  0,  4, 11,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  5,  0,  0,  0,  0,  0,  2,  5,  0,  4,  7,  7,  7,  7,  6,  0,  4,  2,  0,  0,  0,  2,  4,  0,  4,  2,  0,  0,  0,  3,  4,  0,  3, 12,  3,  0, 10, 11, 11, 11, 10,  3,  0,  6, 12, 10, 10, 10, 10, 10, 10, 12,  5,  0,  0,
++     0,  0,  0,  7, 13,  8,  7, 11, 12,  1,  0, 11,  5,  0,  0,  9, 11,  1,  0,  5, 10,  1,  6, 12,  3,  5, 12,  2,  0,  0,  0,  6,  6,  0,  0,  4,  9,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  4, 15,  5,  0,  0,  0,  0, 10, 15,  0, 11, 11,  8,  8,  8,  6,  0, 12, 14,  0,  0,  0,  6, 11,  0, 12,  5,  0,  0,  0,  7, 10,  0,  0,  4,  5,  1, 12,  2,  1,  1,  0,  0,  0,  8,  8,  1,  0,  0,  0,  0,  1,  8,  8,  0,  0,
++     0,  0,  3, 14,  2,  0,  0,  0, 10,  8,  0, 11,  4,  0,  9, 11,  0,  0,  0,  7,  6,  0,  9, 13,  9, 13, 11, 11,  2,  1,  4,  2,  0,  0,  0,  5, 11,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  4, 14, 11,  0,  0,  0,  2, 13, 13,  0, 11,  3,  0,  0,  0,  0,  0, 10, 13,  8,  0,  0,  6, 10,  0, 11,  4,  0,  0,  0,  7,  9,  0,  9, 10,  8,  1, 13,  9,  9, 10, 11,  5,  0,  8,  6,  0,  7,  7,  7,  7,  0,  6,  7,  0,  0,
++     0,  0,  8,  9,  0,  0,  0,  0,  3, 12,  0, 11,  4,  9, 10,  0,  0,  0,  0, 12, 11,  8,  3, 11,  2, 11,  2, 10,  3,  4, 10, 12,  1,  0,  0,  6, 15,  1,  0,  0,  0,  0,  0,  0,  0,  0,  0,  5, 10, 11,  4,  0,  0,  8,  9, 12,  1, 11,  6,  1,  2,  2,  1,  0, 11,  4, 11,  5,  0,  6, 10,  0, 11,  4,  0,  0,  0,  7,  9,  0,  1, 10,  6,  0, 12,  7,  2,  0, 11,  4,  0,  8,  6,  2, 12,  6,  6, 12,  2,  6,  7,  0,  0,
++     0,  0,  9,  8,  0,  0,  0,  0,  1, 13,  1, 10, 13, 14,  8,  0,  1,  0,  5, 15,  6, 10,  5, 12, 10, 14, 10, 13,  3,  0,  1, 11,  1,  0,  0,  8, 14,  4,  0,  0,  0,  0,  0,  0,  0,  0,  0,  5, 10,  5, 10,  0,  1, 12,  3, 12,  0, 11, 13, 11, 11, 12,  7,  0, 11,  4,  2, 13,  1,  6, 10,  0, 11,  4,  0,  0,  0,  7, 10,  0,  5, 14,  2,  3, 10,  7, 10,  5,  9,  0,  0,  8,  6,  2,  9,  0,  0,  9,  3,  6,  7,  0,  0,
++     0,  0,  8,  8,  0,  0,  0,  0,  2, 12,  0, 11,  9,  1, 13,  7,  0,  0,  4, 12,  3,  7,  5, 10,  2, 11,  1, 10,  3,  0,  1, 11,  0,  0,  0, 11,  5,  9,  0,  0,  0,  0,  0,  0,  0,  0,  0,  5, 11,  0, 12,  1,  6,  9,  0, 13,  0, 11,  5,  1,  1,  1,  1,  0, 11,  5,  0,  8,  9,  5, 10,  0, 11,  4,  0,  1,  0,  7,  9,  0,  4,  9, 11,  6,  9,  0,  6, 15,  4,  0,  0,  8,  6,  2, 12,  5,  5, 12,  3,  6,  7,  0,  0,
++     0,  0,  4, 13,  0,  0,  0,  0,  8,  9,  0, 11,  4,  0,  2, 13,  6,  0,  0,  8,  4,  7,  6, 13, 10, 13, 10, 13,  3,  0,  1, 10,  2,  1,  5, 11,  0, 10,  3,  0,  0,  0,  0,  0,  0,  0,  0,  5, 11,  0,  8,  8, 10,  3,  1, 13,  0, 11,  3,  0,  0,  0,  0,  0, 11,  4,  0,  0, 10, 12,  9,  0, 10,  7,  0,  0,  0,  9,  8,  0,  0,  3,  8, 10,  5,  4, 12,  8, 12,  3,  0,  8,  7,  1,  8,  8,  8,  8,  1,  7,  7,  0,  0,
++     0,  0,  0,  9, 12,  6,  5,  9, 13,  2,  0, 12,  5,  0,  0,  2, 14,  6,  0,  9,  9, 10,  8,  9,  2,  1,  1, 10,  4,  0,  1, 13, 11,  3, 12,  4,  0,  5, 11,  0,  0,  0,  0,  0,  0,  0,  0,  5, 12,  0,  1, 15, 11,  0,  2, 14,  0, 12,  9,  6,  6,  6,  6,  0, 12,  5,  0,  0,  1, 15, 11,  0,  3, 13,  7,  4,  8, 13,  2,  0,  1, 13,  9,  5,  3, 11,  3,  0,  4,  8,  0,  7,  7,  0,  0,  0,  0,  0,  0,  7,  7,  0,  0,
++     0,  0,  0,  0,  5, 10, 10,  8,  1,  0,  0,  5,  2,  0,  0,  0,  3,  7,  0,  9, 11,  6, 12,  5,  0,  0,  4, 12,  3,  0,  2, 11,  3, 11,  8,  0,  0,  0, 11,  7,  0,  0,  0,  0,  0,  0,  0,  2,  5,  0,  0,  6,  3,  0,  1,  6,  0,  5,  8,  8,  8,  8,  8,  1,  5,  2,  0,  0,  0,  4,  5,  0,  0,  3,  9,  9,  9,  2,  0,  0, 10,  8,  9,  9,  7,  6,  5,  6,  6,  6,  0,  7, 14, 10, 10, 10, 10, 10, 10, 14,  7,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  0,  0,  4,  0,  0,  0,  6,  6,  0,  0,  0,  0,  0,  5,  0,  0,  0,  0,  2,  3,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  5,  0,  0,  5,  6,  7,  7,  7,  7,  6,  0,  3,  4,  1,  2,  1,  1,  2,  1,  4,  3,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
++     0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0
++};
++static const struct lv_glyph LV_GLYPH_DET_HINT = { 103u, 15u, g_lv_glyph_det_hint_data };
++
+ #endif /* A7R3_LUT_VIEW_FONT_H */
 diff --git a/local/modules/a7r3_native_tab7.c b/local/modules/a7r3_native_tab7.c
-index b0e2f66..9d35777 100644
+index b0e2f66..23b879b 100644
 --- a/local/modules/a7r3_native_tab7.c
 +++ b/local/modules/a7r3_native_tab7.c
 @@ -11,6 +11,7 @@
@@ -2525,7 +3716,7 @@ index b0e2f66..9d35777 100644
  #include "a7r3_pb_wave.h"
  #include "a7r3_sys.h"
  
-@@ -95,7 +96,17 @@ extern volatile unsigned long g_a7r3a_res;
+@@ -95,7 +96,28 @@ extern volatile unsigned long g_a7r3a_res;
  #define PROC_ID_EXT_WIFI5G           0x7f21  /* V1.77: 5GHz Wi-Fi channel selector */
  #define PROC_ID_EXT_PB_WAVE          0x7f22  /* V1.80: playback luma waveform */
  #define PROC_ID_EXT_PBE_SUBMENU      0x7f23  /* V1.80: 相册显示增强 sub-menu */
@@ -2540,11 +3731,22 @@ index b0e2f66..9d35777 100644
 +#define PROC_ID_EXT_DCAL_CONTRAST    0x7f35
 +#define PROC_ID_EXT_DCAL_GAMMA       0x7f36
 +#define PROC_ID_EXT_DCAL_RESET       0x7f37
-+#define PROC_ID_EXT_MAX              0x7f37
++/* V1.82: LUT Detail (PP Detail group).  The two style-3 rows (LUT细节 and
++ * 详细调节) share the submenu id; style-3 ids are only queried for grayout. */
++#define PROC_ID_EXT_LUTDETAIL_SUBMENU 0x7f38
++#define PROC_ID_EXT_LUTDETAIL_LEVEL   0x7f39
++#define PROC_ID_EXT_LUTDETAIL_MODE    0x7f3a
++#define PROC_ID_EXT_LUTDETAIL_VH      0x7f3b
++#define PROC_ID_EXT_LUTDETAIL_BW      0x7f3c
++#define PROC_ID_EXT_LUTDETAIL_LIMIT   0x7f3d
++#define PROC_ID_EXT_LUTDETAIL_CRISP   0x7f3e
++#define PROC_ID_EXT_LUTDETAIL_HI      0x7f3f
++#define PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU 0x7f40
++#define PROC_ID_EXT_MAX               0x7f40
  
  /* Custom synthetic string resource IDs */
  #define STR_SYN_BASE              0x7f010000u
-@@ -231,6 +242,35 @@ extern volatile unsigned long g_a7r3a_res;
+@@ -231,6 +253,89 @@ extern volatile unsigned long g_a7r3a_res;
  /* Shown by that row; keep in sync with VERSION.txt. */
  #define A7R3A_BUILD_VERSION       "V1.80"
  
@@ -2570,6 +3772,36 @@ index b0e2f66..9d35777 100644
 +#define STR_SYN_DCAL_PRESET_BASE  0x7f010220u /* 6 preset names */
 +#define STR_SYN_DCAL_LVL_BASE     0x7f010240u /* 61 levels: -30..+30 */
 +
++/* V1.82: LUT Detail menu strings.  DCAL's level labels end at 0x27c, so this
++ * block takes 0x280..0x2c3 and stays clear of the LUT row block (0x100..0x140),
++ * the strength/pack/PBE blocks and every other synthetic range. */
++#define STR_SYN_LUTDET_T          0x7f010280u
++#define STR_SYN_LUTDET_G          0x7f010281u
++#define STR_SYN_LUTDET_ADJ_T      0x7f010282u
++#define STR_SYN_LUTDET_ADJ_G      0x7f010283u
++#define STR_SYN_LUTDET_LEVEL_T    0x7f010284u
++#define STR_SYN_LUTDET_LEVEL_G    0x7f010285u
++#define STR_SYN_LUTDET_MODE_T     0x7f010286u
++#define STR_SYN_LUTDET_MODE_G     0x7f010287u
++#define STR_SYN_LUTDET_VH_T       0x7f010288u
++#define STR_SYN_LUTDET_VH_G       0x7f010289u
++#define STR_SYN_LUTDET_BW_T       0x7f01028au
++#define STR_SYN_LUTDET_BW_G       0x7f01028bu
++#define STR_SYN_LUTDET_LIMIT_T    0x7f01028cu
++#define STR_SYN_LUTDET_LIMIT_G    0x7f01028du
++#define STR_SYN_LUTDET_CRISP_T    0x7f01028eu
++#define STR_SYN_LUTDET_CRISP_G    0x7f01028fu
++#define STR_SYN_LUTDET_HI_T       0x7f010290u
++#define STR_SYN_LUTDET_HI_G       0x7f010291u
++
++#define STR_SYN_LUTDET_LEVEL_BASE 0x7f010294u /* 15: -7..+7 */
++#define STR_SYN_LUTDET_VH_BASE    0x7f0102a3u /* 5: -2..+2 */
++#define STR_SYN_LUTDET_MODE_BASE  0x7f0102a8u /* 2: 自动 / 手动 */
++#define STR_SYN_LUTDET_BW_BASE    0x7f0102aau /* 5: Type1..Type5 */
++#define STR_SYN_LUTDET_LIMIT_BASE 0x7f0102afu /* 8: 0..7 */
++#define STR_SYN_LUTDET_CRISP_BASE 0x7f0102b7u /* 8: 0..7 */
++#define STR_SYN_LUTDET_HI_BASE    0x7f0102bfu /* 5: 0..4 */
++
 +static const char *const g_dcal_lvl_labels[61] = {
 +    "-30", "-29", "-28", "-27", "-26", "-25", "-24", "-23", "-22", "-21", "-20", "-19", "-18", "-17", "-16", "-15", "-14", "-13", "-12", "-11", "-10", "-9", "-8", "-7", "-6", "-5", "-4", "-3", "-2", "-1", "+0", "+1", "+2", "+3", "+4", "+5", "+6", "+7", "+8", "+9", "+10", "+11", "+12", "+13", "+14", "+15", "+16", "+17", "+18", "+19", "+20", "+21", "+22", "+23", "+24", "+25", "+26", "+27", "+28", "+29", "+30",
 +};
@@ -2577,10 +3809,34 @@ index b0e2f66..9d35777 100644
 +    "自定义", "D65 标准", "苹果 P3", "清晰冷白", "户外高对比", "低饱和"
 +};
 +
++/* LUT Detail option labels (all ranges are contiguous under their BASE id). */
++static const char *const g_lutdet_level_labels[15] = {
++    "-7", "-6", "-5", "-4", "-3", "-2", "-1", "0",
++    "+1", "+2", "+3", "+4", "+5", "+6", "+7"
++};
++static const char *const g_lutdet_vh_labels[5] = {
++    "-2", "-1", "0", "+1", "+2"
++};
++static const char *const g_lutdet_mode_labels[2] = {
++    "自动", "手动"
++};
++static const char *const g_lutdet_bw_labels[5] = {
++    "Type1", "Type2", "Type3", "Type4", "Type5"
++};
++static const char *const g_lutdet_limit_labels[8] = {
++    "0", "1", "2", "3", "4", "5", "6", "7"
++};
++static const char *const g_lutdet_crisp_labels[8] = {
++    "0", "1", "2", "3", "4", "5", "6", "7"
++};
++static const char *const g_lutdet_hi_labels[5] = {
++    "0", "1", "2", "3", "4"
++};
++
  /* Exact 40-byte A7R3 CmnViewSettingNode layout */
  struct cmn_setting_prop_rec {
      int32_t key;
-@@ -434,8 +474,20 @@ DECL_SUBMENU_ITEM(g_sub_pbe_root, STR_SYN_PBE_SUB_T, STR_SYN_PBE_SUB_G, PROC_ID_
+@@ -434,8 +539,23 @@ DECL_SUBMENU_ITEM(g_sub_pbe_root, STR_SYN_PBE_SUB_T, STR_SYN_PBE_SUB_G, PROC_ID_
  DECL_TOGGLE_ITEM(g_pbwave, STR_SYN_PBWAVE_T, STR_SYN_PBWAVE_G, PROC_ID_EXT_PB_WAVE)
  
  /* A7R3A: style-3 sub-menu roots (native PAS_MenuListCategorizedItem). */
@@ -2588,6 +3844,9 @@ index b0e2f66..9d35777 100644
  DECL_SUBMENU_ITEM(g_sub_sfx_root, STR_SYN_SFX_SUB_T, STR_SYN_SFX_SUB_G, PROC_ID_EXT_SFX_SUBMENU)
  DECL_SUBMENU_ITEM(g_sub_lut_root, STR_SYN_LUT_SUB_T, STR_SYN_LUT_SUB_G, PROC_ID_EXT_LUT_SUBMENU)
 +DECL_SUBMENU_ITEM(g_sub_dcal_root, STR_SYN_DCAL_SUB_T, STR_SYN_DCAL_SUB_G, PROC_ID_EXT_DCAL_SUBMENU)
++/* V1.82: LUT 细节 submenu and its nested 详细调节 submenu (both one page). */
++DECL_SUBMENU_ITEM(g_sub_lut_detail_root, STR_SYN_LUTDET_T, STR_SYN_LUTDET_G, PROC_ID_EXT_LUTDETAIL_SUBMENU)
++DECL_SUBMENU_ITEM(g_sub_lut_detail_adj_root, STR_SYN_LUTDET_ADJ_T, STR_SYN_LUTDET_ADJ_G, PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU)
 +
 +/* V1.81: screen calibration rows (menu pages 1/2) */
 +DECL_TOGGLE_ITEM(g_dcal_enable, STR_SYN_DCAL_ENABLE_T, STR_SYN_DCAL_ENABLE_G, PROC_ID_EXT_DCAL_ENABLE)
@@ -2601,7 +3860,23 @@ index b0e2f66..9d35777 100644
  
  DECL_TOGGLE_ITEM(g_p3_lut_pack, STR_SYN_LUT_PACK_T, STR_SYN_LUT_PACK_G, PROC_ID_EXT_LUT_PACK)
  DECL_TOGGLE_ITEM(g_p3_lut_sel,  STR_SYN_LUT_SEL_T,  STR_SYN_LUT_SEL_G,  PROC_ID_EXT_LUT_SELECT)
-@@ -504,6 +556,8 @@ DECL_OPT_REC(g_opt_wifi5g_m2, STR_SYN_WIFI5G_CH36,  STR_SYN_WIFI5G_G, 0u, 0u, 2u
+@@ -447,6 +567,15 @@ DECL_TOGGLE_ITEM(g_p3_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_
+ DECL_TOGGLE_ITEM(g_p3_lut_fade, STR_SYN_LUT_FADE_T, STR_SYN_LUT_FADE_G, PROC_ID_EXT_LUT_FADE)
+ DECL_TOGGLE_ITEM(g_p3_lut_scan, STR_SYN_LUT_SCAN_T, STR_SYN_LUT_SCAN_G, PROC_ID_EXT_LUT_RESCAN)
+ 
++/* V1.82: LUT Detail value rows (all style 0: Enter opens the option popup). */
++DECL_TOGGLE_ITEM(g_lutdet_level, STR_SYN_LUTDET_LEVEL_T, STR_SYN_LUTDET_LEVEL_G, PROC_ID_EXT_LUTDETAIL_LEVEL)
++DECL_TOGGLE_ITEM(g_lutdet_mode,  STR_SYN_LUTDET_MODE_T,  STR_SYN_LUTDET_MODE_G,  PROC_ID_EXT_LUTDETAIL_MODE)
++DECL_TOGGLE_ITEM(g_lutdet_vh,    STR_SYN_LUTDET_VH_T,    STR_SYN_LUTDET_VH_G,    PROC_ID_EXT_LUTDETAIL_VH)
++DECL_TOGGLE_ITEM(g_lutdet_bw,    STR_SYN_LUTDET_BW_T,    STR_SYN_LUTDET_BW_G,    PROC_ID_EXT_LUTDETAIL_BW)
++DECL_TOGGLE_ITEM(g_lutdet_limit, STR_SYN_LUTDET_LIMIT_T, STR_SYN_LUTDET_LIMIT_G, PROC_ID_EXT_LUTDETAIL_LIMIT)
++DECL_TOGGLE_ITEM(g_lutdet_crisp, STR_SYN_LUTDET_CRISP_T, STR_SYN_LUTDET_CRISP_G, PROC_ID_EXT_LUTDETAIL_CRISP)
++DECL_TOGGLE_ITEM(g_lutdet_hi,    STR_SYN_LUTDET_HI_T,    STR_SYN_LUTDET_HI_G,    PROC_ID_EXT_LUTDETAIL_HI)
++
+ /* V1.50: live-view LUT sidebar rows (sub-menu page 1) */
+ DECL_EXEC_ITEM  (g_lutv_open, STR_SYN_LUTVIEW_OPEN_T, STR_SYN_LUTVIEW_OPEN_G, PROC_ID_EXT_LUTVIEW_OPEN)
+ DECL_TOGGLE_ITEM(g_lutv_key,  STR_SYN_LUTVIEW_KEY_T,  STR_SYN_LUTVIEW_KEY_G,  PROC_ID_EXT_LUTVIEW_KEY)
+@@ -504,6 +633,8 @@ DECL_OPT_REC(g_opt_wifi5g_m2, STR_SYN_WIFI5G_CH36,  STR_SYN_WIFI5G_G, 0u, 0u, 2u
  DECL_OPT_REC(g_opt_wifi5g_m3, STR_SYN_WIFI5G_CH44,  STR_SYN_WIFI5G_G, 0u, 0u, 3u)
  DECL_OPT_REC(g_opt_wifi5g_m4, STR_SYN_WIFI5G_CH149, STR_SYN_WIFI5G_G, 0u, 0u, 4u)
  DECL_OPT_REC(g_opt_wifi5g_m5, STR_SYN_WIFI5G_CH161, STR_SYN_WIFI5G_G, 0u, 0u, 5u)
@@ -2610,7 +3885,7 @@ index b0e2f66..9d35777 100644
  
  /* V1.80: 相册波形颜色（0=关闭, 1=绿色, 2=白色） */
  DECL_OPT_REC(g_opt_pbwave_m0, STR_SYN_SFX_MODE_OFF,  STR_SYN_PBWAVE_G, 0u, 0u, 0u)
-@@ -580,6 +634,18 @@ static struct cmn_setting_props g_lut_fade_props[10];
+@@ -580,6 +711,18 @@ static struct cmn_setting_props g_lut_fade_props[10];
  static struct cmn_setting_node g_lut_fade_nodes[10];
  static void *g_lut_fade_ptrs[10];
  
@@ -2629,7 +3904,7 @@ index b0e2f66..9d35777 100644
  static struct cmn_setting_node g_opt_nodes_onoff[8];
  static void *g_ev_opt_ptrs[2]    = { &g_opt_nodes_onoff[0], &g_opt_nodes_onoff[1] };
  static void *g_dh_opt_ptrs[2]    = { &g_opt_nodes_onoff[2], &g_opt_nodes_onoff[3] };
-@@ -650,17 +716,37 @@ static void *g_p1_ptrs[6] = {
+@@ -650,16 +793,37 @@ static void *g_p1_ptrs[6] = {
      &g_p1_nodes[3], &g_p1_nodes[4], &g_p1_nodes[5]
  };
  
@@ -2651,11 +3926,12 @@ index b0e2f66..9d35777 100644
 -static struct cmn_setting_node g_p3_nodes[4];
 -static void *g_p3_ptrs[4] = {
 -    &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2], &g_p3_nodes[3]
-+static struct cmn_setting_node g_p3_nodes[5];
-+static void *g_p3_ptrs[5] = {
-+    &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2], &g_p3_nodes[3], &g_p3_nodes[4]
- };
- 
++static struct cmn_setting_node g_p3_nodes[6];
++static void *g_p3_ptrs[6] = {
++    &g_p3_nodes[0], &g_p3_nodes[1], &g_p3_nodes[2], &g_p3_nodes[3],
++    &g_p3_nodes[4], &g_p3_nodes[5]
++};
++
 +/* V1.81: display calibration sub-menu (2 pages, 4 rows each) */
 +static struct cmn_setting_node g_sub_dcal_p1_nodes[4];
 +static void *g_sub_dcal_p1_ptrs[4] = {
@@ -2666,17 +3942,121 @@ index b0e2f66..9d35777 100644
 +static void *g_sub_dcal_p2_ptrs[4] = {
 +    &g_sub_dcal_p2_nodes[0], &g_sub_dcal_p2_nodes[1],
 +    &g_sub_dcal_p2_nodes[2], &g_sub_dcal_p2_nodes[3]
-+};
+ };
 +static struct cmn_setting_node g_sub_dcal_pages[2];
 +static void *g_sub_dcal_page_ptrs[2] = { &g_sub_dcal_pages[0], &g_sub_dcal_pages[1] };
-+
+ 
  /* sub-menu rows: SFX (5) and LUT parameters (4) */
  static struct cmn_setting_node g_sub_sfx_nodes[5];
- static void *g_sub_sfx_ptrs[5] = {
-@@ -847,6 +933,23 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -675,9 +839,12 @@ static void *g_sub_lut_ptrs[6] = {
+     &g_sub_lut_nodes[0], &g_sub_lut_nodes[1], &g_sub_lut_nodes[2],
+     &g_sub_lut_nodes[3], &g_sub_lut_nodes[4], &g_sub_lut_nodes[5]
+ };
+-/* V1.50: the LUT sub-menu is 2 pages, matching upstream v3.1:
+- *   page 1 = live-view sidebar settings (open / shortcut / side / S1 exit)
++/* V1.50/V1.82: the LUT sub-menu is 2 pages:
++ *   page 1 = live-view sidebar settings (open / shortcut / side / S1 exit) +
++ *            LUT细节 (5th row; page 2 is already full with six rows)
+  *   page 2 = the six tone/colour parameters */
++static struct cmn_setting_node g_sub_lut_detail_root;
++static struct cmn_setting_node g_sub_lut_detail_adj_root;
+ static struct cmn_setting_node g_sub_lut_p1_nodes[4];
+ static void *g_sub_lut_p1_ptrs[4] = {
+     &g_sub_lut_p1_nodes[0], &g_sub_lut_p1_nodes[1],
+@@ -686,6 +853,45 @@ static void *g_sub_lut_p1_ptrs[4] = {
+ static struct cmn_setting_node g_sub_lut_pages[2];
+ static void *g_sub_lut_page_ptrs[2] = { &g_sub_lut_pages[0], &g_sub_lut_pages[1] };
+ 
++/* V1.82: LUT Detail menus.  One 48-slot option arena covers:
++ *   Level 15, Mode 2, V/H 5, B/W 5, Limit 8, Crispening 8, Hi-Light 5.
++ * "LUT细节" is one page with two rows (level + 详细调节); "详细调节" is one
++ * page with the six fields in the order required by PP Detail. */
++enum {
++    LUTDET_OPT_LEVEL = 0,
++    LUTDET_OPT_MODE  = 15,
++    LUTDET_OPT_VH    = 17,
++    LUTDET_OPT_BW    = 22,
++    LUTDET_OPT_LIMIT = 27,
++    LUTDET_OPT_CRISP = 35,
++    LUTDET_OPT_HI    = 43,
++    LUTDET_OPT_COUNT = 48
++};
++static struct cmn_setting_prop_rec g_lutdet_opt_recs[LUTDET_OPT_COUNT][8];
++static struct cmn_setting_props g_lutdet_opt_props[LUTDET_OPT_COUNT];
++static struct cmn_setting_node g_lutdet_opt_nodes[LUTDET_OPT_COUNT];
++static void *g_lutdet_opt_ptrs[LUTDET_OPT_COUNT];
++
++static struct cmn_setting_node g_lutdet_level_row;
++static struct cmn_setting_node g_lutdet_mode_row;
++static struct cmn_setting_node g_lutdet_vh_row;
++static struct cmn_setting_node g_lutdet_bw_row;
++static struct cmn_setting_node g_lutdet_limit_row;
++static struct cmn_setting_node g_lutdet_crisp_row;
++static struct cmn_setting_node g_lutdet_hi_row;
++
++static struct cmn_setting_node g_sub_lut_detail_page;
++static struct cmn_setting_node g_sub_lut_detail_adj_page;
++static void *g_sub_lut_detail_page_ptrs[2] = { &g_sub_lut_detail_page, &g_sub_lut_detail_adj_page };
++static void *g_sub_lut_detail_row_ptrs[4] = {
++    &g_lutdet_level_row, &g_lutdet_mode_row, &g_lutdet_vh_row, &g_lutdet_bw_row
++};
++
++static void *g_sub_lut_detail_adj_page_ptrs[1] = { &g_sub_lut_detail_adj_page };
++static void *g_sub_lut_detail_field_ptrs[3] = {
++    &g_lutdet_limit_row, &g_lutdet_crisp_row, &g_lutdet_hi_row
++};
++
+ /* Option tables for the sidebar settings rows. */
+ static struct cmn_setting_prop_rec g_lutv_keyopt_recs[7][8];
+ static struct cmn_setting_props g_lutv_keyopt_props[7];
+@@ -847,6 +1053,67 @@ static void build_native_tree_nodes(unsigned node_vptr)
                         g_lutv_sideopt_nodes, g_lutv_sideopt_ptrs,
                         2u, STR_SYN_LUTVIEW_SIDE_BASE, STR_SYN_LUTVIEW_SIDE_G);
  
++    /* V1.82: LUT Detail option tables (Level/Mode/VH/BW/Limit/Crisp/Hi). */
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_LEVEL],
++                       &g_lutdet_opt_props[LUTDET_OPT_LEVEL],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_LEVEL],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_LEVEL],
++                       15u, STR_SYN_LUTDET_LEVEL_BASE, STR_SYN_LUTDET_LEVEL_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_MODE],
++                       &g_lutdet_opt_props[LUTDET_OPT_MODE],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_MODE],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_MODE],
++                       2u, STR_SYN_LUTDET_MODE_BASE, STR_SYN_LUTDET_MODE_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_VH],
++                       &g_lutdet_opt_props[LUTDET_OPT_VH],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_VH],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_VH],
++                       5u, STR_SYN_LUTDET_VH_BASE, STR_SYN_LUTDET_VH_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_BW],
++                       &g_lutdet_opt_props[LUTDET_OPT_BW],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_BW],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_BW],
++                       5u, STR_SYN_LUTDET_BW_BASE, STR_SYN_LUTDET_BW_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_LIMIT],
++                       &g_lutdet_opt_props[LUTDET_OPT_LIMIT],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_LIMIT],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_LIMIT],
++                       8u, STR_SYN_LUTDET_LIMIT_BASE, STR_SYN_LUTDET_LIMIT_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_CRISP],
++                       &g_lutdet_opt_props[LUTDET_OPT_CRISP],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_CRISP],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_CRISP],
++                       8u, STR_SYN_LUTDET_CRISP_BASE, STR_SYN_LUTDET_CRISP_G);
++    init_seq_opt_table(node_vptr,
++                       &g_lutdet_opt_recs[LUTDET_OPT_HI],
++                       &g_lutdet_opt_props[LUTDET_OPT_HI],
++                       &g_lutdet_opt_nodes[LUTDET_OPT_HI],
++                       &g_lutdet_opt_ptrs[LUTDET_OPT_HI],
++                       5u, STR_SYN_LUTDET_HI_BASE, STR_SYN_LUTDET_HI_G);
++
 +    /* V1.81: screen calibration option tables */
 +    init_seq_opt_table(node_vptr, g_dcal_preset_opt_recs, g_dcal_preset_opt_props,
 +                       g_dcal_preset_opt_nodes, g_dcal_preset_opt_ptrs,
@@ -2697,7 +4077,7 @@ index b0e2f66..9d35777 100644
      /* page 1 */
      zero_node(&g_p1_nodes[0], node_vptr, g_ev_opt_ptrs,     2, &g_p1_ev_props);
      zero_node(&g_p1_nodes[1], node_vptr, g_dh_opt_ptrs,     2, &g_p1_dual_props);
-@@ -868,11 +971,29 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -868,11 +1135,30 @@ static void build_native_tree_nodes(unsigned node_vptr)
      /* V1.73: read-only version row (no child options) */
      zero_node(&g_p2_nodes[4], node_vptr, NULL, 0, &g_p2_ver_props);
  
@@ -2712,6 +4092,7 @@ index b0e2f66..9d35777 100644
      zero_node(&g_p3_nodes[2], node_vptr, g_lut_opt_ptrs, A7R3_LUT_MAX_TOTAL, &g_p3_lut_sel_props);
      zero_node(&g_p3_nodes[3], node_vptr, g_lut_scan_opt_ptrs, 2, &g_p3_lut_scan_props);
 +    zero_node(&g_p3_nodes[4], node_vptr, g_sub_dcal_page_ptrs, 2, &g_sub_dcal_root_props);
++    zero_node(&g_p3_nodes[5], node_vptr, g_sub_lut_detail_page_ptrs, 2, &g_sub_lut_detail_root_props);
 +
 +    /* V1.81: screen calibration sub-menu pages */
 +    zero_node(&g_sub_dcal_p1_nodes[0], node_vptr, g_dcal_enable_ptrs, 2, &g_dcal_enable_props);
@@ -2727,18 +4108,57 @@ index b0e2f66..9d35777 100644
  
      /* sub-menu rows */
      zero_node(&g_sub_sfx_nodes[0], node_vptr, g_sfx_mode_ptrs, 4, &g_p1_sfx_props);
-@@ -900,8 +1021,8 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -890,7 +1176,21 @@ static void build_native_tree_nodes(unsigned node_vptr)
+     zero_node(&g_sub_lut_nodes[5], node_vptr, g_lut_fade_ptrs, 10, &g_p3_lut_fade_props);
+     zero_node(&g_sub_lut_pages[1], node_vptr, g_sub_lut_ptrs, 6, &g_subpage_props);
+ 
+-    /* V1.50: sub-menu page 1 — live-view sidebar settings */
++    /* V1.82: LUT Detail — one-page submenus and six-field page. */
++    zero_node(&g_lutdet_level_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_LEVEL], 15, &g_lutdet_level_props);
++    zero_node(&g_lutdet_mode_row,  node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_MODE],   2, &g_lutdet_mode_props);
++    zero_node(&g_lutdet_vh_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_VH],     5, &g_lutdet_vh_props);
++    zero_node(&g_lutdet_bw_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_BW],     5, &g_lutdet_bw_props);
++    zero_node(&g_lutdet_limit_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_LIMIT],  8, &g_lutdet_limit_props);
++    zero_node(&g_lutdet_crisp_row, node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_CRISP],  8, &g_lutdet_crisp_props);
++    zero_node(&g_lutdet_hi_row,    node_vptr, &g_lutdet_opt_ptrs[LUTDET_OPT_HI],     5, &g_lutdet_hi_props);
++
++    zero_node(&g_sub_lut_detail_page, node_vptr, g_sub_lut_detail_row_ptrs, 4, &g_subpage_props);
++    zero_node(&g_sub_lut_detail_adj_page, node_vptr, g_sub_lut_detail_field_ptrs, 3, &g_subpage_props);
++    zero_node(&g_sub_lut_detail_adj_root, node_vptr, g_sub_lut_detail_adj_page_ptrs, 1, &g_sub_lut_detail_adj_root_props);
++    zero_node(&g_sub_lut_detail_root, node_vptr, g_sub_lut_detail_page_ptrs, 2, &g_sub_lut_detail_root_props);
++
++    /* V1.50/V1.82: sub-menu page 1 — live-view sidebar settings + LUT细节 */
+     zero_node(&g_lutv_s1_nodes[0], node_vptr, NULL, 0, &g_opt_on_lutv_s1_props);
+     zero_node(&g_lutv_s1_nodes[1], node_vptr, NULL, 0, &g_opt_off_lutv_s1_props);
+     zero_node(&g_sub_lut_p1_nodes[0], node_vptr, NULL,                  0, &g_lutv_open_props);
+@@ -900,8 +1200,8 @@ static void build_native_tree_nodes(unsigned node_vptr)
      zero_node(&g_sub_lut_pages[0], node_vptr, g_sub_lut_p1_ptrs, 4, &g_subpage_props);
  
      zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
 -    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 5, &g_page2_props);
 -    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 4, &g_page3_props);
 +    zero_node(&g_page_nodes[1], node_vptr, g_p2_ptrs, 6, &g_page2_props);
-+    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 5, &g_page3_props);
++    zero_node(&g_page_nodes[2], node_vptr, g_p3_ptrs, 6, &g_page3_props);
  
      zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 3, &g_tab7_props);
  }
-@@ -1021,6 +1142,10 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
+@@ -983,6 +1283,15 @@ static void format_lut_scan_strings(int cnt)
+     }
+ }
+ 
++/* V1.82: LUT Detail is a LUT-dependent adjustment: "LUT off" means no look
++ * selected (get_selected() == 0), NOT merely "module installed".  a7r3_lut_is_ready()
++ * stays true after install even when no look is selected. */
++static int lut_detail_is_available(void)
++{
++    return a7r3_lut_is_ready() && a7r3_lut_get_selected() > 0 &&
++           a7r3_lut_get_abi() >= 3;
++}
++
+ static const char *lookup_synthetic_utf8(unsigned res_id)
+ {
+     /* ABI v2: 20 steps, 10%..200% (was 10 entries while the range check and the
+@@ -1021,6 +1330,24 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
          return lut_lvl_labels[res_id - STR_SYN_LUT_LVL_BASE];
      if (res_id >= STR_SYN_LUT_FADE_BASE && res_id < STR_SYN_LUT_FADE_BASE + 10u)
          return lut_fade_labels[res_id - STR_SYN_LUT_FADE_BASE];
@@ -2746,13 +4166,59 @@ index b0e2f66..9d35777 100644
 +        return g_dcal_preset_labels[res_id - STR_SYN_DCAL_PRESET_BASE];
 +    if (res_id >= STR_SYN_DCAL_LVL_BASE && res_id < STR_SYN_DCAL_LVL_BASE + A7R3_DCAL_SLIDER_STEPS)
 +        return g_dcal_lvl_labels[res_id - STR_SYN_DCAL_LVL_BASE];
++    if (res_id >= STR_SYN_LUTDET_LEVEL_BASE && res_id < STR_SYN_LUTDET_LEVEL_BASE + 15u)
++        return g_lutdet_level_labels[res_id - STR_SYN_LUTDET_LEVEL_BASE];
++    if (res_id >= STR_SYN_LUTDET_VH_BASE && res_id < STR_SYN_LUTDET_VH_BASE + 5u)
++        return g_lutdet_vh_labels[res_id - STR_SYN_LUTDET_VH_BASE];
++    if (res_id >= STR_SYN_LUTDET_MODE_BASE && res_id < STR_SYN_LUTDET_MODE_BASE + 2u)
++        return g_lutdet_mode_labels[res_id - STR_SYN_LUTDET_MODE_BASE];
++    if (res_id >= STR_SYN_LUTDET_BW_BASE && res_id < STR_SYN_LUTDET_BW_BASE + 5u)
++        return g_lutdet_bw_labels[res_id - STR_SYN_LUTDET_BW_BASE];
++    if (res_id >= STR_SYN_LUTDET_LIMIT_BASE && res_id < STR_SYN_LUTDET_LIMIT_BASE + 8u)
++        return g_lutdet_limit_labels[res_id - STR_SYN_LUTDET_LIMIT_BASE];
++    if (res_id >= STR_SYN_LUTDET_CRISP_BASE && res_id < STR_SYN_LUTDET_CRISP_BASE + 8u)
++        return g_lutdet_crisp_labels[res_id - STR_SYN_LUTDET_CRISP_BASE];
++    if (res_id >= STR_SYN_LUTDET_HI_BASE && res_id < STR_SYN_LUTDET_HI_BASE + 5u)
++        return g_lutdet_hi_labels[res_id - STR_SYN_LUTDET_HI_BASE];
  
      switch (res_id) {
      case STR_SYN_TAB_TITLE:   return "拓展菜单";
-@@ -1196,6 +1321,25 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
+@@ -1189,13 +1516,56 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
+     case STR_SYN_PBWAVE_GREEN: return "绿色";
+     case STR_SYN_PBWAVE_WHITE: return "白色";
+     case STR_SYN_RESET_T:     return "恢复全部默认设置";
+-    case STR_SYN_RESET_G:     return "弹窗确认后，把增强开关、LUT 参数与 UI 加速恢复默认";
++    case STR_SYN_RESET_G:     return "弹窗确认后，把增强开关、LUT 参数与细节、UI 加速恢复默认";
+     case STR_SYN_RESET_NO:    return "取消";
+     case STR_SYN_RESET_OK:    return "确定恢复全部默认";
+     case STR_SYN_SFX_SUB_T:   return "快门音效设置";
      case STR_SYN_SFX_SUB_G:   return "进入二级菜单设置自定义快门音开关、音效选择、音量、试听与扫描";
      case STR_SYN_LUT_SUB_T:   return "LUT 参数调整";
      case STR_SYN_LUT_SUB_G:   return "进入二级菜单调节 LUT 强度、对比度、饱和度、高光、阴影与褪色";
++    /* V1.82: LUT Detail (PP Detail group). */
++    case STR_SYN_LUTDET_T:     return "LUT细节";
++    case STR_SYN_LUTDET_G:
++        if (!a7r3_lut_is_ready())
++            return "LUT 模块未就绪，当前不可用";
++        if (a7r3_lut_get_selected() <= 0)
++            return "LUT 已关闭，LUT 细节不可调；请先启用一个 LUT";
++        return "第 1 页调节细节等级；翻到第 2 页设置完整 PP Detail 参数";
++    case STR_SYN_LUTDET_ADJ_T: return "详细调节";
++    case STR_SYN_LUTDET_ADJ_G: return "PP Detail 六级调节：模式、V/H 平衡、B/W 平衡、限制、Crispening、高亮细节";
++    case STR_SYN_LUTDET_LEVEL_T: return "细节等级";
++    case STR_SYN_LUTDET_LEVEL_G: return "调整 LUT 的细节强度（-7 至 +7）";
++    case STR_SYN_LUTDET_MODE_T:  return "模式";
++    case STR_SYN_LUTDET_MODE_G:  return "自动：自动优化细节；手动：手动设定细节";
++    case STR_SYN_LUTDET_VH_T:    return "V/H 平衡";
++    case STR_SYN_LUTDET_VH_G:    return "负值偏向垂直（V），正值偏向水平（H）（-2 至 +2）";
++    case STR_SYN_LUTDET_BW_T:    return "B/W 平衡";
++    case STR_SYN_LUTDET_BW_G:    return "选择下方 DETAIL（B）与上方 DETAIL（W）的平衡（Type1 至 Type5）";
++    case STR_SYN_LUTDET_LIMIT_T: return "限制";
++    case STR_SYN_LUTDET_LIMIT_G: return "设定细节的限制等级（0 至 7，数值越高越不易受限）";
++    case STR_SYN_LUTDET_CRISP_T: return "Crispening";
++    case STR_SYN_LUTDET_CRISP_G: return "设定勾边清晰化等级（0 至 7）";
++    case STR_SYN_LUTDET_HI_T:    return "高亮细节";
++    case STR_SYN_LUTDET_HI_G:    return "设定高亮度区域的细节等级（0 至 4）";
 +    /* V1.81: screen calibration */
 +    case STR_SYN_DCAL_SUB_T:  return "屏幕校色";
 +    case STR_SYN_DCAL_SUB_G:  return "纯内存调节机背 LCD/EVF；切屏自动重施，不改 JPG/RAW";
@@ -2775,7 +4241,7 @@ index b0e2f66..9d35777 100644
      case STR_SYN_VOL_LOW:     return "低";
      case STR_SYN_VOL_MID:     return "中";
      case STR_SYN_VOL_HIGH:    return "高";
-@@ -1230,9 +1374,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
+@@ -1230,9 +1600,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
          format_scan_strings(cnt);
      }
      if (node == NODE_LUT_PACK) {
@@ -2799,7 +4265,7 @@ index b0e2f66..9d35777 100644
      }
      if (node == NODE_LUT_SEL) {
          if (a7r3_lut_count() <= 1) {
-@@ -1249,7 +1406,7 @@ __attribute__((noinline))
+@@ -1249,7 +1632,7 @@ __attribute__((noinline))
  static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
  {
      T7_MARK(0x36);
@@ -2808,7 +4274,18 @@ index b0e2f66..9d35777 100644
          const char *utf8 = lookup_synthetic_utf8(res_id);
          /* A synthetic id must never reach the firmware as an id: its resource
           * table has no such entry, and indexing it with 0x7f01xxxx jumps into
-@@ -1345,6 +1502,11 @@ static int is_lutview_proc(int proc_id)
+@@ -1340,11 +1723,22 @@ static int is_lut_proc(int proc_id)
+            proc_id == PROC_ID_EXT_LUT_HI || proc_id == PROC_ID_EXT_LUT_SH;
+ }
+ 
++static int is_lut_detail_proc(int proc_id)
++{
++    return proc_id >= PROC_ID_EXT_LUTDETAIL_SUBMENU &&
++           proc_id <= PROC_ID_EXT_LUTDETAIL_ADJ_SUBMENU;
++}
++
+ static int is_lutview_proc(int proc_id)
+ {
      return proc_id >= PROC_ID_EXT_LUTVIEW_OPEN && proc_id <= PROC_ID_EXT_LUTVIEW_S1;
  }
  
@@ -2820,7 +4297,35 @@ index b0e2f66..9d35777 100644
  static void do_reset_all(void);
  
  __attribute__((noinline))
-@@ -1443,6 +1605,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
+@@ -1428,6 +1822,27 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
+         case PROC_ID_EXT_LUT_FADE:
+             *out_val = a7r3_lut_get_fade();
+             return 1;
++        case PROC_ID_EXT_LUTDETAIL_LEVEL:
++            *out_val = a7r3_lut_detail_get_level();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_MODE:
++            *out_val = a7r3_lut_detail_get_mode();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_VH:
++            *out_val = a7r3_lut_detail_get_vh();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_BW:
++            *out_val = a7r3_lut_detail_get_bw();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_LIMIT:
++            *out_val = a7r3_lut_detail_get_limit();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_CRISP:
++            *out_val = a7r3_lut_detail_get_crisp();
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_HI:
++            *out_val = a7r3_lut_detail_get_hi();
++            return 1;
+         case PROC_ID_EXT_LUT_RESCAN:
+             *out_val = 0;
+             return 1;
+@@ -1443,6 +1858,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
          case PROC_ID_EXT_LUTVIEW_S1:
              *out_val = a7r3_lut_view_get_s1_exit() ? 0 : 1;
              return 1;
@@ -2851,7 +4356,35 @@ index b0e2f66..9d35777 100644
          default:
              *out_val = 0;
              return 1;
-@@ -1556,6 +1742,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
+@@ -1543,6 +1982,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
+         case PROC_ID_EXT_LUT_FADE:
+             a7r3_lut_set_fade(val);
+             return 1;
++        case PROC_ID_EXT_LUTDETAIL_LEVEL:
++            a7r3_lut_detail_set_level(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_MODE:
++            a7r3_lut_detail_set_mode(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_VH:
++            a7r3_lut_detail_set_vh(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_BW:
++            a7r3_lut_detail_set_bw(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_LIMIT:
++            a7r3_lut_detail_set_limit(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_CRISP:
++            a7r3_lut_detail_set_crisp(val);
++            return 1;
++        case PROC_ID_EXT_LUTDETAIL_HI:
++            a7r3_lut_detail_set_hi(val);
++            return 1;
+         case PROC_ID_EXT_LUT_RESCAN:
+             return 1;
+         case PROC_ID_EXT_LUTVIEW_OPEN:
+@@ -1556,6 +2016,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
          case PROC_ID_EXT_LUTVIEW_S1:
              a7r3_lut_view_set_s1_exit(val == 0 ? 1 : 0);
              return 1;
@@ -2879,7 +4412,17 @@ index b0e2f66..9d35777 100644
          default:
              return 1;
          }
-@@ -1579,6 +1786,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
+@@ -1571,6 +2052,9 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
+         return 1;
+     if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
+         return 1;
++    /* V1.82: LUT Detail is only usable while a LUT is actually selected. */
++    if (is_lut_detail_proc(proc_id) && !lut_detail_is_available())
++        return 1;
+     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
+         return 1;
+     if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
+@@ -1579,6 +2063,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -2891,7 +4434,17 @@ index b0e2f66..9d35777 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout(mgr, proc_id);
-@@ -1599,6 +1811,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
+@@ -1591,6 +2080,9 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
+         return 1;
+     if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
+         return 1;
++    /* V1.82: LUT Detail is only usable while a LUT is actually selected. */
++    if (is_lut_detail_proc(proc_id) && !lut_detail_is_available())
++        return 1;
+     if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
+         return 1;
+     if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
+@@ -1599,6 +2091,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -2903,7 +4456,7 @@ index b0e2f66..9d35777 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout_val(mgr, proc_id, val);
-@@ -1651,6 +1868,7 @@ static void do_reset_all(void)
+@@ -1651,6 +2148,7 @@ static void do_reset_all(void)
      a7r3_perf_fix_reset();
      a7r3_wifi5g_reset();
      a7r3_pb_wave_set_mode(0);
@@ -2911,7 +4464,7 @@ index b0e2f66..9d35777 100644
      /* V1.50: UI 60 fps is the default state, so "restore all defaults" turns it
       * back on (perf_fix_reset() itself restores the module's stock state). */
      if (a7r3_perf_fix_is_ready())
-@@ -1679,6 +1897,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
+@@ -1679,6 +2177,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
              a7r3_lut_view_request_open_from_menu();
              a7r3_log_hex("SDK_TAB7_LVOPEN=", 1UL);
              return 1;

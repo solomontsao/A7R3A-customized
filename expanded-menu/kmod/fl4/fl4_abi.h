@@ -14,8 +14,9 @@
 
 /* ABI version reported by the kernel module (query with A7R3_LUT_FD_ABI).
  *   1 = legacy: strength 10 steps (10%..100%), ZVLOOK01 only
- *   2 = V1.50:  strength 20 steps (10%..200%), per-look matrix flags        */
-#define A7R3_FL4_ABI_VERSION    2u
+ *   2 = V1.50:  strength 20 steps (10%..200%), per-look matrix flags
+ *   3 = V1.82:  additive FD_DETAIL transport for the 7 PP-Detail fields       */
+#define A7R3_FL4_ABI_VERSION    3u
 #define A7R3_LUT_STRENGTH_MAX   20u
 
 #define A7R3_LUT_FD_SEL         0x7E57u
@@ -36,6 +37,69 @@
 
 /* BT -> STAPLE 追踪 AF（纯 RAM）。count 传命令：
  *   0 = 关闭   1 = 开启   2 = 查询(返回 0/1)   3 = 读取累计命中数 */
+/* LUT Detail (PP Detail group), ABI v3.  count = op, buf carries a packed
+ * scalar (never dereferenced): 0 SET, 1 QUERY (returns word), 2 RESET.
+ * Word nibbles low->high: level, mode, vh, bw, limit, crisp, hi; bits 28..31
+ * must be zero.  level 0..14 => -7..+7; mode 0 Auto / 1 Manual; vh 0..4 => -2..+2;
+ * bw 0..4 => Type1..Type5; limit 0..7; crisp 0..7; hi 0..4. */
+#define A7R3_LUT_FD_DETAIL      0x7E61u
+#define A7R3_DETAIL_CMD_SET     0u
+#define A7R3_DETAIL_CMD_QUERY   1u
+#define A7R3_DETAIL_CMD_RESET   2u
+#define A7R3_LUT_MASK_DETAIL    0x10u
+
+typedef struct {
+    int8_t  level;   /* -7..+7 */
+    uint8_t mode;    /* 0=Auto, 1=Manual */
+    int8_t  vh;      /* -2..+2 */
+    uint8_t bw;      /* 0..4 => Type1..Type5 */
+    uint8_t limit;   /* 0..7 */
+    uint8_t crisp;   /* 0..7 */
+    uint8_t hi;      /* 0..4 */
+} A7r3Detail;
+
+static inline uint32_t a7r3_lut_pack_detail(A7r3Detail d)
+{
+    return ((uint32_t)(d.level + 7) & 0x0fu) |
+           (((uint32_t)d.mode & 0x0fu) << 4) |
+           (((uint32_t)(d.vh + 2) & 0x0fu) << 8) |
+           (((uint32_t)d.bw & 0x0fu) << 12) |
+           (((uint32_t)d.limit & 0x0fu) << 16) |
+           (((uint32_t)d.crisp & 0x0fu) << 20) |
+           (((uint32_t)d.hi & 0x0fu) << 24);
+}
+
+static inline int a7r3_lut_detail_valid(uint32_t bits)
+{
+    return !(bits & 0xf0000000u) &&
+           (bits & 0x0fu) <= 14u &&
+           ((bits >> 4) & 0x0fu) <= 1u &&
+           ((bits >> 8) & 0x0fu) <= 4u &&
+           ((bits >> 12) & 0x0fu) <= 4u &&
+           ((bits >> 16) & 0x0fu) <= 7u &&
+           ((bits >> 20) & 0x0fu) <= 7u &&
+           ((bits >> 24) & 0x0fu) <= 4u;
+}
+
+static inline A7r3Detail a7r3_lut_unpack_detail(uint32_t bits)
+{
+    A7r3Detail d;
+    d.level = (int8_t)((int)(bits & 0x0fu) - 7);
+    d.mode  = (uint8_t)((bits >> 4) & 0x0fu);
+    d.vh    = (int8_t)((int)((bits >> 8) & 0x0fu) - 2);
+    d.bw    = (uint8_t)((bits >> 12) & 0x0fu);
+    d.limit = (uint8_t)((bits >> 16) & 0x0fu);
+    d.crisp = (uint8_t)((bits >> 20) & 0x0fu);
+    d.hi    = (uint8_t)((bits >> 24) & 0x0fu);
+    return d;
+}
+
+static inline A7r3Detail a7r3_lut_detail_default(void)
+{
+    A7r3Detail d = { 0, 0, 0, 2, 7, 0, 0 };
+    return d;
+}
+
 #define A7R3_LUT_FD_STAPLE      0x7E63u
 #define A7R3_STAPLE_CMD_OFF     0u
 #define A7R3_STAPLE_CMD_ON      1u
@@ -92,6 +156,7 @@ typedef struct {
     uint16_t pad;
     uint32_t gamma[96];
     const uint32_t *grid;
+    A7r3Detail detail;      /* ABI v3: global PP Detail group */
 } A7r3LiveSnapshot;
 
 enum A7r3Fl4Hook {
@@ -156,5 +221,8 @@ _Static_assert(offsetof(A7r3LookSlotPacket, coef) == 26, "slot coef offset");
 _Static_assert(offsetof(A7r3LookSlotPacket, gamma96) == 44, "slot gamma offset");
 _Static_assert(offsetof(A7r3LookSlotPacket, grid1620) == 428, "slot grid offset");
 _Static_assert(sizeof(A7r3LookAdjust) == 6, "adjust layout");
+_Static_assert(sizeof(A7r3Detail) == 7, "detail layout");
+_Static_assert(offsetof(A7r3LiveSnapshot, detail) == 460, "snapshot detail offset");
+_Static_assert(sizeof(A7r3LiveSnapshot) == 468, "snapshot size");
 
 #endif /* FL4_ABI_H */
