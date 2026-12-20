@@ -1,0 +1,6 @@
+-E "SDK_LUT_ABI=|SDK_LUT_READY=|SDK_TAB7_INSTALLED=|SDK_LUT_SEL=|SDK_FAULT=" /tm
+p_bt/addon.log | /bin/busybox tail -8
+a7r3_fl4 354605 0 [permanent], Live 0x5f55d000
+SDK_TAB7_INSTALLED=0x1
+SDK_LUT_ABI=0x3
+SDK_LUT_READY=0x10000

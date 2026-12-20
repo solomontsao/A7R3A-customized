@@ -14,8 +14,10 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import time
 import traceback
@@ -42,8 +44,12 @@ DEFAULT_HOST = os.environ.get("A7R3_VM_HOST", "10.211.55.5")
 DEFAULT_PORT = int(os.environ.get("A7R3_VM_PORT", "9999"))
 
 
-def emit(kind: str, **kw):
-    print("EVENT:" + json.dumps({"type": kind, **kw}, ensure_ascii=False), flush=True)
+def emit(event: str, **kw):
+    print("EVENT:" + json.dumps({"type": event, **kw}, ensure_ascii=False), flush=True)
+
+
+class BridgeConnectError(RuntimeError):
+    """Connection/recovery failure (as opposed to an operation error)."""
 
 
 def log(msg: str):
@@ -148,23 +154,307 @@ class Backend:
         fileobj.write(self.rpc.read(path))
 
 
-def connect(host, port):
+# ---------------------------------------------------------------------------
+# v2.4: stale-camera-handle recovery
+#
+# If the camera is re-plugged / power-cycled, Parallels can put it back on the
+# macOS host (054c:0d99) while the VM bridge still holds the old USB handle.
+# The old bridge then answers ping with a Timeout/GenericUsb error forever.
+# On an explicit 检测 VM / 注入 request (--recover), try one bounded recovery:
+#   1. find the running Parallels VM whose Network.ipAddresses contains host;
+#   2. attach the present Sony camera to that VM if the guest cannot see it;
+#   3. restart ONLY the bridge listener in the guest (camera must be visible);
+#   4. re-ping until the bridge is ready.
+# Polls (3 s timer) never pass --recover, so a missing camera cannot cause a
+# retry loop.  Injection still runs only after ping succeeds.
+# ---------------------------------------------------------------------------
+
+PRLCTL_CANDIDATES = ("/usr/local/bin/prlctl", "/usr/bin/prlctl", "/opt/homebrew/bin/prlctl")
+PRLSRVCTL_CANDIDATES = ("/usr/local/bin/prlsrvctl", "/usr/bin/prlsrvctl", "/opt/homebrew/bin/prlsrvctl")
+
+
+def _host_tool(candidates):
+    for path in candidates:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return shutil.which(os.path.basename(candidates[0]))
+
+
+def _host_run(cmd, timeout=20):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              text=True, timeout=timeout)
+    except Exception:
+        return None
+
+
+def _parallels_vm_for_host(host):
+    """Return the running Parallels VM whose guest IP matches the bridge host."""
+    exe = _host_tool(PRLCTL_CANDIDATES)
+    if not exe:
+        return None
+    r = _host_run([exe, "list", "-i", "-j"], timeout=20)
+    if not r or r.returncode != 0:
+        return None
+    try:
+        vms = json.loads(r.stdout)
+    except Exception:
+        return None
+    running = [v for v in vms if str(v.get("State", "")).lower() == "running"]
+    # An explicit VM name wins (old A7R3A_VM_NAME spelling is accepted too).
+    wanted = (os.environ.get("A7R3_VM_NAME") or os.environ.get("A7R3A_VM_NAME") or "").strip()
+    if wanted:
+        for vm in running:
+            if vm.get("Name") == wanted:
+                return wanted
+        return None
+    for vm in running:
+        net = vm.get("Network") or {}
+        for addr in (net.get("ipAddresses") or []):
+            if addr.get("ip") == host:
+                return vm.get("Name")
+    # No IP match: fail closed instead of guessing a sole unrelated VM.
+    return None
+
+
+def _vm_has_sony(vm):
+    exe = _host_tool(PRLCTL_CANDIDATES)
+    if not exe:
+        return False
+    r = _host_run([exe, "exec", vm, "lsusb | grep -Ei '054c:(0d99|0336|02a9)'"], timeout=15)
+    return bool(r and r.returncode == 0 and "054c:" in (r.stdout or "").lower())
+
+
+def _sony_usb_names_on_host():
+    """Names accepted by `prlctl set --device-connect`, from Parallels' USB list."""
+    exe = _host_tool(PRLSRVCTL_CANDIDATES)
+    if not exe:
+        return []
+    r = _host_run([exe, "usb", "list", "-j"], timeout=15)
+    if not r or r.returncode != 0:
+        return []
+    try:
+        rows = json.loads(r.stdout)
+    except Exception:
+        return []
+    names = []
+    for row in rows:
+        sysname = str(row.get("System name", ""))
+        parts = sysname.split("|")
+        if len(parts) < 3:
+            continue
+        if parts[1].lower() != "054c" or parts[2].lower() not in ("0d99", "0336", "02a9"):
+            continue
+        if row.get("Present-On-Host") == "YES" and row.get("Connected-To-Vm") != "YES":
+            name = str(row.get("Name", ""))
+            if name:
+                names.append(name)
+    return names
+
+
+def _sony_connected_other_vm(vm):
+    """Return the other VM name if the Sony camera is currently assigned to it."""
+    exe = _host_tool(PRLSRVCTL_CANDIDATES)
+    if not exe:
+        return None
+    r = _host_run([exe, "usb", "list", "-j"], timeout=15)
+    if not r or r.returncode != 0:
+        return None
+    try:
+        rows = json.loads(r.stdout)
+    except Exception:
+        return None
+    for row in rows:
+        parts = str(row.get("System name", "")).split("|")
+        if (len(parts) < 3 or parts[1].lower() != "054c" or
+                parts[2].lower() not in ("0d99", "0336", "02a9")):
+            continue
+        if row.get("Connected-To-Vm") == "YES":
+            used = str(row.get("Used-By-Vm-Name", ""))
+            if used and used != vm:
+                return used
+    return None
+
+
+def _attach_sony_to_vm(vm, wait_seconds=10.0):
+    """Ensure the Sony camera is visible to the guest.
+
+    After a bridge kill/camera reset the camera can disappear for a few
+    seconds before re-enumerating (sometimes directly on the VM as 0d99).
+    Poll for that transition before deciding attach is impossible.
+    """
+    if _vm_has_sony(vm):
+        return True
+    exe = _host_tool(PRLCTL_CANDIDATES)
+    if not exe:
+        return False
+    other = _sony_connected_other_vm(vm)
+    if other:
+        emit("log", message=f"自动恢复中止：相机当前连接到另一个 VM（{other!r}），不会强行抢占。")
+        return False
+    tried = set()
+    deadline = time.time() + wait_seconds
+    while True:
+        if _vm_has_sony(vm):
+            return True
+        # Only attach a device that a successful `prlsrvctl usb list -j`
+        # explicitly reports as present-on-host and not connected to a VM.
+        # Never fall back to hard-coded names: if enumeration fails we cannot
+        # prove ownership and must fail closed.
+        names = _sony_usb_names_on_host()
+        for name in names:
+            if not name or name in tried:
+                continue
+            tried.add(name)
+            r = _host_run([exe, "set", vm, "--device-connect", name], timeout=25)
+            if r and r.returncode == 0:
+                emit("log", message=f"Parallels USB: attach {name!r} 成功")
+                # Give the guest 6 s to enumerate the device (it may switch
+                # from 0d99 MSC to 0336 service as the bridge opens it).
+                for _ in range(12):
+                    time.sleep(0.5)
+                    if _vm_has_sony(vm):
+                        return True
+        if time.time() >= deadline:
+            return _vm_has_sony(vm)
+        time.sleep(0.6)
+
+
+def _restart_vm_bridge(vm):
+    """Restart the bridge listener after verifying the script before any kill.
+
+    The target must already be visible to the guest.  Only kill a 9999 listener
+    whose /proc cmdline is r3a_rpc_bridge.py; verify its cwd contains the
+    script and /usr/bin/python3 exists BEFORE signalling it.  If anything is
+    unknown, leave the old bridge untouched (fail closed).
+    """
+    exe = _host_tool(PRLCTL_CANDIDATES)
+    if not exe or not _vm_has_sony(vm):
+        return False
+    cmd = (
+        "owner=$(fuser 9999/tcp 2>/dev/null | tr -d ' '); "
+        "if [ -n \"$owner\" ]; then "
+        "  for p in $owner; do "
+        "    tr '\\0' ' ' < /proc/$p/cmdline 2>/dev/null | grep -q r3a_rpc_bridge.py "
+        "      || { echo PORT_OTHER; exit 4; }; "
+        "  done; "
+        "  brdir=$(readlink /proc/${owner%% *}/cwd); "
+        "  [ -f \"$brdir/r3a_rpc_bridge.py\" ] || { echo NO_BRIDGE_SCRIPT; exit 3; }; "
+        "  [ -x /usr/bin/python3 ] || { echo NO_PYTHON; exit 5; }; "
+        "  kill $owner 2>/dev/null || true; sleep 1; "
+        "  if kill -0 $owner 2>/dev/null; then kill -9 $owner 2>/dev/null || true; sleep 1; fi; "
+        "else "
+        "  brdir=/tmp/vmbridge; "
+        "  [ -f \"$brdir/r3a_rpc_bridge.py\" ] || { echo NO_BRIDGE_SCRIPT; exit 3; }; "
+        "  [ -x /usr/bin/python3 ] || { echo NO_PYTHON; exit 5; }; "
+        "fi; "
+        "cd \"$brdir\" && nohup /usr/bin/python3 -u r3a_rpc_bridge.py "
+        ">/tmp/vmbridge.log 2>&1 </dev/null & echo BRIDGE_STARTED"
+    )
+    r = _host_run([exe, "exec", vm, cmd], timeout=25)
+    out = (r.stdout or "") if r is not None else ""
+    for marker, msg in (
+        ("PORT_OTHER", "自动恢复中止：9999 监听进程不是 r3a_rpc_bridge.py。"),
+        ("NO_BRIDGE_SCRIPT", "自动恢复中止：bridge 脚本不存在（未杀旧 bridge）。"),
+        ("NO_PYTHON", "自动恢复中止：/usr/bin/python3 不存在（未杀旧 bridge）。"),
+    ):
+        if marker in out:
+            emit("log", message=msg)
+    return bool(r and r.returncode == 0 and "BRIDGE_STARTED" in out)
+
+
+def _wait_for_bridge(host, port, seconds=45):
+    deadline = time.time() + seconds
+    last = None
+    while time.time() < deadline:
+        try:
+            rpc = Rpc(host, port, timeout=3)
+            ping = rpc.call({"op": "ping"}, timeout=8)
+            if ping.get("ok"):
+                return rpc, ping
+            last = str(ping.get("err", ""))
+            rpc.close()
+            # Bridge is listening but already reports a USB/timeout error:
+            # another restart cycle is more useful than waiting 45 s.
+            if _looks_recoverable(last):
+                emit("log", message=f"重启后的 bridge 仍返回相机错误: {last}")
+                return None
+        except Exception as exc:
+            last = f"{type(exc).__name__}: {exc}"
+        time.sleep(1.0)
+    emit("log", message=f"等待自动恢复后的 bridge 超时: {last}")
+    return None
+
+
+def _auto_recover_bridge(host, port):
+    """Best-effort stale-handle recovery.  Returns (rpc, ping) or None."""
+    emit("status", message="检测到相机句柄失效：尝试自动恢复（Parallels USB → 重启 VM bridge）…")
+    vm = _parallels_vm_for_host(host)
+    if not vm:
+        emit("log", message="未找到匹配的 Parallels VM；请手动检查 USB 直通与 VM bridge。")
+        return None
+    emit("log", message=f"自动恢复：Parallels VM = {vm!r}")
+    if not _attach_sony_to_vm(vm):
+        emit("log", message="自动恢复：相机未出现在 VM 的 lsusb 中（可能未连接或不在 Parallels 中）。")
+        return None
+    emit("log", message="自动恢复：相机已在 VM 中，正在重启 bridge …")
+    if not _restart_vm_bridge(vm):
+        emit("log", message="自动恢复：无法重启 bridge（/tmp/vmbridge/r3a_rpc_bridge.py 缺失或 prlctl exec 失败）。")
+        return None
+    got = _wait_for_bridge(host, port, seconds=45)
+    if got:
+        emit("log", message="自动恢复成功：VM bridge 已重新连接。")
+    return got
+
+
+def _looks_recoverable(err):
+    low = str(err).lower()
+    return any(k in low for k in (
+        "genericusb", "timeout", "connectionrefused", "connection refused",
+        "no route", "connection reset", "bridge 已关闭", "读取不完整", "broken pipe",
+        "errno 111", "errno 61", "no such device", "errno 19", "enodev",
+    ))
+
+
+def connect(host, port, allow_recover=False):
     emit("status", message=f"连接 VM bridge {host}:{port} …")
-    rpc = Rpc(host, port)
-    ping = rpc.call({"op": "ping"}, timeout=60)
+    rpc = None
+    try:
+        rpc = Rpc(host, port)
+        ping = rpc.call({"op": "ping"}, timeout=60)
+    except Exception as exc:
+        ping = {"ok": False, "err": f"{type(exc).__name__}: {exc}"}
     if not ping.get("ok"):
         err = str(ping.get("err", ""))
-        if "GenericUsb" in err or "Timeout" in err or "usb" in err.lower():
-            raise RuntimeError(
-                "VM bridge 在运行，但相机句柄已失效/相机不在 VM 中。\n"
-                "请检查：\n"
-                "1. 相机是否已 attach 到 Linux VM（lsusb 应显示 054c:0d99 或 054c:0336）；\n"
-                "2. 重插/重启相机后，重启 VM bridge：\n"
-                "   fuser -k 9999/tcp\n"
-                "   cd /tmp/vmbridge && /usr/bin/python3 r3a_rpc_bridge.py\n"
-                "3. 看到 BRIDGE_READY 后再点 App 的「检测 VM」。"
-            )
-        raise RuntimeError(f"VM bridge ping 失败: {err}")
+        if allow_recover and _looks_recoverable(err):
+            # Do NOT close the old bridge yet: recovery preflights VM/camera/
+            # listener and only then restarts.  An abort leaves it untouched.
+            for _cycle in range(2):
+                got = _auto_recover_bridge(host, port)
+                if got:
+                    rpc, ping = got
+                    break
+                time.sleep(1.0)
+        if not ping.get("ok"):
+            if rpc is not None:
+                try:
+                    rpc.close()
+                except Exception:
+                    pass
+            if _looks_recoverable(err):
+                recover_note = ("\n（自动恢复未成功；可查看上方日志中的具体中止原因）"
+                                if allow_recover else "")
+                raise BridgeConnectError(
+                    "VM bridge 在运行，但相机句柄已失效/相机不在 VM 中。" + recover_note + "\n"
+                    "请检查：\n"
+                    "1. 相机是否已 attach 到 Linux VM（lsusb 应显示 054c:0d99 或 054c:0336）；\n"
+                    "2. 重插/重启相机后，在 VM 中重启 bridge：\n"
+                    "   fuser -k 9999/tcp\n"
+                    "   cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py\n"
+                    "3. 看到 BRIDGE_READY 后点 App 的「检测 VM」（v2.4 会自动尝试 USB 重连 + 重启 bridge）。\n"
+                    f"原始错误：{err}"
+                )
+            raise BridgeConnectError(f"VM bridge ping 失败: {err}")
     raw = str(ping.get("pid", ""))
     import re
     found = re.findall(r"(?m)^\s*(\d{1,7})\s*$", raw)
@@ -221,16 +511,16 @@ def upload_dual_hud_payload(rpc):
     return True
 
 
-def detect(host, port):
-    rpc, pid = connect(host, port)
+def detect(host, port, recover=False):
+    rpc, pid = connect(host, port, allow_recover=recover)
     emit("detect", connected=True, host=host, port=port, pid=pid,
          mode="vm-bridge", payload_bytes=PAYLOAD.stat().st_size)
     rpc.close()
     return 0
 
 
-def inject(host, port):
-    rpc, pid = connect(host, port)
+def inject(host, port, recover=False):
+    rpc, pid = connect(host, port, allow_recover=recover)
     try:
         emit("status", message="检查 VM 侧 /tmp_bt …")
         ensure_tmpbt(rpc)
@@ -315,8 +605,8 @@ def inject(host, port):
         rpc.close()
 
 
-def quit_module(host, port):
-    rpc, pid = connect(host, port)
+def quit_module(host, port, recover=False):
+    rpc, pid = connect(host, port, allow_recover=recover)
     try:
         rpc.sh(": > /tmp_bt/addon_quit", timeout=5)
         emit("status", message="已发送卸载请求")
@@ -332,15 +622,21 @@ def main():
     ap.add_argument("--detect", action="store_true")
     ap.add_argument("--inject", action="store_true")
     ap.add_argument("--quit", action="store_true")
+    ap.add_argument("--recover", action="store_true",
+                    help="on stale camera handle, try Parallels USB attach + bridge restart (explicit actions only)")
     ns = ap.parse_args()
     try:
         if ns.inject:
-            return inject(ns.host, ns.port)
+            return inject(ns.host, ns.port, ns.recover)
         if ns.quit:
-            return quit_module(ns.host, ns.port)
-        return detect(ns.host, ns.port)
+            return quit_module(ns.host, ns.port, ns.recover)
+        return detect(ns.host, ns.port, ns.recover)
+    except BridgeConnectError as exc:
+        emit("error", kind="connect", message=f"{type(exc).__name__}: {exc}",
+             trace=traceback.format_exc()[-3000:])
+        return 1
     except Exception as exc:
-        emit("error", message=f"{type(exc).__name__}: {exc}",
+        emit("error", kind="operation", message=f"{type(exc).__name__}: {exc}",
              trace=traceback.format_exc()[-3000:])
         return 1
 

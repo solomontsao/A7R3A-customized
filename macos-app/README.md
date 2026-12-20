@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App v2.3）
+# A7R3A 拓展菜单注入器（macOS App v2.4）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -55,6 +55,35 @@ cd /tmp/vmbridge
 - 「快门自定义音效」的「电子快门启用」只控制**自定义音效**是否触发；使用机械快门（包括开启电子前帘）时，相机本身的机械快门声仍然存在。
 - 要完全静音，请使用相机的「静音拍摄 / 电子快门」。
 - v2.2 加固了快门状态读取：每次触发前重新读取静音拍摄状态、未知值不再保留旧状态、100ms 轮询、触发结果快照；并记录 `SDK_SFX_EFCS_VAL` 等诊断日志。
+
+## v2.4：检测 VM 自动恢复（相机句柄失效）
+
+**现象（2026-12-20 20:15 报错）**：`VM bridge 在运行，但相机句柄已失效/相机不在 VM 中`。  
+**根因**：不是 v2.3 功能回归（v2.2 与 v2.3 的 App/Bridge 代码完全相同）。相机在 11:45 离开 VM、20:13–20:15 重新枚举到 macOS host `054c:0d99`；11:37 启动的 bridge 仍缓存旧 USB 句柄，ping 一直失败，必须重启 bridge。20:21 手动 attach + 重启 bridge 后，同一份 v2.3 立即恢复。
+
+v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
+
+- 「检测 VM」「一键注入」「卸载模块」遇到 GenericUsb/Timeout/连接失败时，自动尝试一次有界恢复（最多 2 轮，通常 5–20 秒（异常时可能更久））：
+  1. 用 `prlctl list -i -j` 按 VM 地址匹配运行中的 Parallels VM（也支持 `A7R3_VM_NAME`；旧拼写 `A7R3A_VM_NAME` 也兼容）；
+  2. 若 guest `lsusb` 没有 Sony：用 `prlsrvctl usb list -j` 找当前 host 的 Sony 相机，`prlctl set <VM> --device-connect <相机名>` 接到该 VM；若相机在别的 VM 则中止，不抢占；
+  3. 确认 guest `lsusb` 看到 `054c` 后再重启 bridge（只杀 9999 上确实是 `r3a_rpc_bridge.py` 的 listener；不会 `pkill` 整个进程组）；
+  4. 等待 `BRIDGE_READY` 并重新 ping；只有 ping 成功后才继续注入（不会提前 insmod/写文件）。
+- 3 秒自动轮询不带恢复，不会反复 attach/重启；错误后轮询退避 15 秒。出错时会清 `connected` 状态并复位自动注入标记；手动点「检测 VM」即可自动恢复，恢复成功后照常自动注入。
+- 实测：相机在 host `0d99` + stale bridge → 点检测 → 自动 attach → 重启 bridge → `im.elf PID=155`，约 5 秒；camera 在 VM 但 bridge 被杀 → 2 轮恢复约 19 秒；正常连接不受影响。
+- 若自动恢复失败：按旧消息手动检查/attach 相机并重启 bridge；错误日志会带原始错误。Parallels 的 `prlctl` 需要在 `/usr/local/bin`；UTM/非 Parallels 环境仍按手动步骤。VM 里的 `VM-Bridge/r3a_rpc_bridge.py` 无需更换（v2.3 与 v2.4 相同）；只有 VM 的 `/tmp/vmbridge` 丢失时才需重新拷贝。
+- 手动兜底：
+  - 相机接回 Linux VM：Parallels 菜单「设备 → USB 与蓝牙 → ILCE-7RM3A → Ubuntu 24.04 ARM64」，或终端：
+    `prlctl set "Ubuntu 24.04 ARM64" --device-connect "ILCE-7RM3A"`
+  - VM 中：`fuser -k 9999/tcp; cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py`
+  - 等待 bridge 启动并 ping 成功后点「检测 VM」。
+
+## LUT 风格列表修复（v2.4）
+
+- 现象：读取 SD 卡 LUT 包后，第 3 页「自定义 LUT 风格」只显示“关闭 + 第一个滤镜”；选「全部」也一样；退出第 7 类再进第 3 页后恢复正常（60 项）。
+- 根因：原生第 3 页在 LUT 目录为空时就渲染并缓存了选项列表（当时只有“关闭 + 占位/第一项”）；之后扫描 SD 卡虽然 `a7r3_lut_count()` 已变 61，已打开的页面仍用旧缓存，直到离开再回到第 3 页才重新构建。
+- v2.4 修复：在 Tab7 菜单首次出现、原生页面布局构建**之前**自动扫描一次 SD LUT 卡（`tab7_mlt_update_hook` 里 `a7r3_lut_rescan_sd_sync()`，仅一次）；这样进入第 3 页时目录/名字已经就绪，「自定义 LUT 风格」直接显示 60 项，选择包后仍按包过滤。
+- 已验证（用户）：新注入后直接进第 3 页→自定义 LUT 风格，显示 **60 项**；选包后列表按包过滤正常。
+- 若开机后插入 SD 卡再点「刷新 SD 卡 LUT 包」：如页面已渲染，退出第 7 类再进第 3 页一次即可刷新列表（与原现象相同的原生缓存行为）。`.ko` 不变；`.so` 为 v2.4 新构建 `fa458b41…`。
 
 ## LUT 细节（v2.3，PP Detail 移植）
 

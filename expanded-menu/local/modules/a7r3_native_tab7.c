@@ -429,6 +429,7 @@ static volatile unsigned g_mlt_hits;
 static volatile unsigned g_mgr_hits;
 static volatile unsigned g_text_hits;
 static unsigned g_last_mlt_hits;
+static int g_tab7_lut_autoscan_done;
 static unsigned g_last_mgr_hits;
 static unsigned g_last_text_hits;
 
@@ -1658,6 +1659,26 @@ __attribute__((noinline))
 static int tab7_mlt_update_hook(void *self)
 {
     int rc;
+
+    /* v2.4 LUT style list fix: the native page layout snapshots the LUT
+     * option count/names when page 3 is first rendered.  If the SD catalog
+     * is still empty at that point, the LUT style row stays stuck at
+     * "关闭 + first item" until the page is left and re-entered.  Scan once
+     * when Tab7 first appears, BEFORE the layout is built, so page 3 sees
+     * the full catalog immediately.  (The explicit SD-pack/style scan hooks
+     * remain as fallback for a card inserted later.) */
+    if (!g_tab7_lut_autoscan_done && a7r3_lut_is_ready() && a7r3_lut_count() <= 1) {
+        int cnt;
+        g_tab7_lut_autoscan_done = 1;
+        cnt = a7r3_lut_rescan_sd_sync();
+        format_lut_scan_strings(cnt);
+        if (cnt > 0) {
+            if (NODE_LUT_SEL->count != a7r3_lut_count())
+                NODE_LUT_SEL->count = a7r3_lut_count();
+            if (NODE_LUT_PACK->count != a7r3_lut_pack_count())
+                NODE_LUT_PACK->count = a7r3_lut_pack_count();
+        }
+    }
     T7_MARK(0x37);
     rc = g_real_mlt_update(self);
     if (self)

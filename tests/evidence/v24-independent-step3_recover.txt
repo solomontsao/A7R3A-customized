@@ -1,0 +1,8 @@
+EVENT:{"type": "status", "message": "连接 VM bridge 10.211.55.5:9999 …"}
+EVENT:{"type": "status", "message": "检测到相机句柄失效：尝试自动恢复（Parallels USB → 重启 VM bridge）…"}
+EVENT:{"type": "log", "message": "自动恢复：Parallels VM = 'Ubuntu 24.04 ARM64'"}
+EVENT:{"type": "log", "message": "Parallels USB: attach 'ILCE-7RM3A' 成功"}
+EVENT:{"type": "log", "message": "自动恢复：相机已在 VM 中，正在重启 bridge …"}
+EVENT:{"type": "log", "message": "自动恢复成功：VM bridge 已重新连接。"}
+EVENT:{"type": "vm", "connected": true, "host": "10.211.55.5", "port": 9999, "pid": "155"}
+EVENT:{"type": "detect", "connected": true, "host": "10.211.55.5", "port": 9999, "pid": "155", "mode": "vm-bridge", "payload_bytes": 1846736}

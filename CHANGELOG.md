@@ -1,5 +1,18 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.4 — 2026-12-20
+
+### Fixed — LUT 风格列表只显示 2 项
+- 根因：第 3 页原生选项列表在扫描 SD LUT 前已渲染/缓存（当时 count=1 → 关闭+第一项）；扫描后 count/名字已对但不重建，直到退出再进第 3 页。
+- 修复：Tab7 首次布局前自动扫描 SD LUT 一次；进入第 3 页直接显示 60 项、按包过滤正常（用户实测）。`addon_lut.so` 重新构建 `fa458b41…`（1,847,164 B）；`.ko` 不变。
+
+### Fixed — VM bridge 相机句柄失效自动恢复
+- 20:15 报错 `VM bridge 在运行，但相机句柄已失效/相机不在 VM 中`；不是 v2.3 回归（v2.2/v2.3 的 app_inject.py 与 bridge 字节相同）。
+- 根因：相机 11:45 离开 VM、20:13–20:15 重新枚举到 host `0d99`；11:37 bridge 仍缓存旧 USB 句柄，ping 持续 GenericUsbException/Timeout。
+- v2.4 App「检测 VM/一键注入/卸载」加 `--recover`：按 host IP 找 Parallels VM → `prlsrvctl usb` 发现相机 → `prlctl set --device-connect`（不抢另一个 VM）→ guest `lsusb` 确认 → 安全重启 bridge listener → 等 `BRIDGE_READY` → 重 ping；最多 2 轮。轮询不自动恢复；错误后 15s 退避；Swift 清 connected/didAutoInject。
+- 验收：用户原场景（host 0d99 + stale bridge）自动恢复约 5s；bridge 被 kill 场景约 19s；最终审视修订版复测 VM 0d99 stale bridge 恢复 + `--inject --recover` RC0、fl4/addon 加载正常；仅 `--recover` 才触发，poll 路径不触发。审查后补：预检脚本/监听者后才杀 bridge、无 fallback 名称、错误分型、poll/auto-inject 竞态、`A7R3_VM_NAME`。
+- App v2.4（build 6），仅 App 改动；`.so/.ko` 与 v2.3 相同。新 tag `V1.80-DisplayCal-v2.4`。
+
 ## V1.80 DisplayCal · macOS App v2.3 — 2026-12-20
 
 ### Added — LUT 细节（PP Detail 移植）

@@ -2,7 +2,7 @@
 
 ## 现有构建产物
 
-- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.3，1,846,736 B，sha256 `28ca1ebd…858b`）。
+- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.4，1,847,164 B，sha256 `fa458b41…420f`）。
 - `dist/a7r3_fl4_r3a.ko`：内核模块（v2.3 ABI 3，34,448 B，sha256 `4b981e7f…`）；`expanded-menu/dist/a7r3_fl4_r3a_probe.ko` 31,132 B。
 - `dist/dual_hud_payload.bin`：双显 runtime payload（2,392 B，sha256 `9f32…`）；`.so` 已内嵌同一份 fallback。
 

@@ -27,6 +27,7 @@ final class AppModel: ObservableObject {
     private let helper: URL
     private let zigLib: URL
     private var didAutoInject = false
+    private var pollBlockedUntil = Date.distantPast
 
     init() {
         let res = Bundle.main.resourceURL!
@@ -42,18 +43,28 @@ final class AppModel: ObservableObject {
         if logs.count > 200_000 { logs = String(logs.suffix(150_000)) }
     }
 
-    func refresh() { run(["--detect", "--host", vmHost, "--port", vmPort]) }
+    func refresh() { run(["--detect", "--recover", "--host", vmHost, "--port", vmPort]) }
     func poll() {
-        if !busy { run(["--detect", "--host", vmHost, "--port", vmPort], quiet: true) }
+        if !busy && Date() >= pollBlockedUntil {
+            run(["--detect", "--host", vmHost, "--port", vmPort], quiet: true)
+        }
     }
-    func inject() { run(["--inject", "--host", vmHost, "--port", vmPort]) }
-    func quitModule() { run(["--quit", "--host", vmHost, "--port", vmPort]) }
+    func inject() { run(["--inject", "--recover", "--host", vmHost, "--port", vmPort]) }
+    func quitModule() { run(["--quit", "--recover", "--host", vmHost, "--port", vmPort]) }
 
     private func run(_ args: [String], quiet: Bool = false) {
         guard !busy else { return }
         busy = true
         if !quiet {
-            status = args.contains("--inject") ? "正在注入拓展菜单…" : "正在检测相机…"
+            if args.contains("--inject") {
+                status = "正在注入拓展菜单…"
+            } else if args.contains("--quit") {
+                status = "正在卸载模块…"
+            } else if args.contains("--recover") {
+                status = "正在检测 VM（必要时自动恢复，通常 5–20 秒）…"
+            } else {
+                status = "正在检测相机…"
+            }
             append("运行: \(args.joined(separator: " "))")
         }
         DispatchQueue.global(qos: .userInitiated).async {
@@ -100,6 +111,10 @@ final class AppModel: ObservableObject {
                         connected = obj["connected"] as? Bool ?? false
                         mode = obj["mode"] as? String ?? "未知"
                         if connected {
+                            // Keep the 3 s poll away while the scheduled
+                            // auto-inject (+0.6 s) runs, or it can grab busy
+                            // and silently drop the injection.
+                            pollBlockedUntil = Date().addingTimeInterval(10)
                             let pid = obj["pid"] as? String ?? "?"
                             status = "已连接 VM bridge，im.elf PID = \(pid)"
                             if autoInject && !didAutoInject {
@@ -109,6 +124,7 @@ final class AppModel: ObservableObject {
                         } else {
                             status = "未连接 VM bridge"
                             didAutoInject = false
+                            pollBlockedUntil = Date().addingTimeInterval(15)
                         }
                     case "vm":
                         connected = obj["connected"] as? Bool ?? false
@@ -120,7 +136,17 @@ final class AppModel: ObservableObject {
                     case "inject":
                         status = "注入完成"
                     case "error":
-                        status = "错误"
+                        let kind = obj["kind"] as? String ?? "operation"
+                        if kind == "connect" {
+                            connected = false
+                            didAutoInject = false
+                            pollBlockedUntil = Date().addingTimeInterval(15)
+                            status = "错误：连接失败（点「检测 VM」自动恢复）"
+                        } else {
+                            // Firmware/deploy/uninstall failure: connection is
+                            // still alive; do not trigger the auto-inject loop.
+                            status = "错误：操作失败（见日志；可手动重试）"
+                        }
                         append("ERROR: " + (obj["message"] as? String ?? ""))
                         if let t = obj["trace"] as? String { append(t) }
                     default: break
@@ -164,7 +190,7 @@ struct ContentView: View {
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(model.status).font(.headline)
-                    Text("1. 在 Linux VM（Parallels/UTM）中接上相机，运行 VM-Bridge/r3a_rpc_bridge.py\n2. App 会依次：加载 fl4 内核模块 → 上传双显载荷 → 注入完整拓展菜单\n3. 填 VM 地址，点「检测 VM」→「一键注入拓展菜单」\n4. 注入后：MENU → 第7类 → 拓展菜单（第1/2/3页）；重启相机后需重新注入\n5. LUT / BULB14 / STAPLE 依赖 fl4；LUT 打开「SD 卡 LUT 包」会自动扫描（也可手动刷新）")
+                    Text("1. 在 Linux VM（Parallels/UTM）中接上相机，运行 VM-Bridge/r3a_rpc_bridge.py\n2. App 会依次：加载 fl4 内核模块 → 上传双显载荷 → 注入完整拓展菜单\n3. 填 VM 地址，点「检测 VM」→「一键注入拓展菜单」\n4. 注入后：MENU → 第7类 → 拓展菜单（第1/2/3页）；重启相机后需重新注入\n5. LUT / BULB14 / STAPLE 依赖 fl4；LUT 打开「SD 卡 LUT 包」会自动扫描（也可手动刷新）\n6. v2.4：「检测 VM / 注入」遇到相机句柄失效时，会自动尝试 Parallels USB 重连并重启 VM bridge；失败会给出原始错误。")
                         .font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -51,6 +51,13 @@
    - 默认输出改为 `local/modules/a7r3_dual_hud_payload.local.h`；
    - `--header` 改为输出 raw fallback 数组（避免与 runtime `g_dual_level_rec` 重定义冲突）。
 
+
+## v2.4 修复（App + .so）
+
+- **LUT 风格列表**（`a476f41`）：`tab7_mlt_update_hook` 在 Tab7 首次布局前自动扫一次 SD LUT，修掉“扫描前页面缓存 2 项”；用户实测直接显示 60 项、按包过滤正常。
+- **自动恢复相机句柄失效**（macOS App）：手动「检测 VM/注入/卸载」加 `--recover`；Parallels VM/相机枚举 → guest lsusb → 预检 listener/脚本/python 后才重启 bridge → ping；最多 2 轮；poll 不带；错误分 `connect`/`operation`；`A7R3_VM_NAME`。
+- 产物：App v2.4/build6；`addon_lut.so` `fa458b41…`（1,847,164 B，含 LUT 风格修复）；`.ko` 与 v2.3 相同。
+
 ## 未改动/未完成的已知项
 
 - `build.ps1` 仍要求 P5 目录（上游问题）；本版 `.so` 基于现有 full build/src 与 local overrides 构建，**不保证从干净 clone 一条命令复现**。详见 `docs/BUILD.md`。

@@ -1,11 +1,40 @@
 # V1.80 DisplayCal 真机验收记录
 
-测试日期：2026-12-18 起；v2.3 最终修订版 2026-12-20（Asia/Shanghai）  
+测试日期：2026-12-18 起；v2.3 LUT Detail / v2.4 App 自动恢复 2026-12-20（Asia/Shanghai）  
 设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
-最终运行时：`dist/addon_lut.so`（v2.3，sha256 `28ca1ebd…858b`，1,846,736 B）  
+最终运行时：`dist/addon_lut.so`（v2.4，sha256 `fa458b41…420f`，1,847,164 B）  
 内核模块：`dist/a7r3_fl4_r3a.ko`（v2.3 ABI 3，34,448 B；5/5 hooks；`SDK_LUT_ABI=0x3`）。
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 0. v2.4b：LUT 风格列表只显示 2 项修复（2026-12-20）
+
+- 用户现象：读 SD LUT 包后第 3 页「自定义 LUT 风格」只有“关闭+第一个滤镜”；选「全部」也一样；**退出第 7 类再进第 3 页后恢复 60 项**。
+- 诊断日志（debug addon）：`a7r3_lut_count=61`、节点 count 更新为 61；名字 `关闭 / ZV-… / PT / NT / VV / VV2 / LL` 都非空；选「全部」时 count=61 仍只显示 2 项 → 根因是原生页面在扫描前渲染并缓存了 2 项列表。
+- 修复：`tab7_mlt_update_hook` 在 Tab7 首次布局前自动 `a7r3_lut_rescan_sd_sync()` 一次；再进入第3页时目录/名称已就绪。
+- 用户实测：新注入后直接进第3页→自定义 LUT 风格 **显示 60 项**；选第2个包后按包过滤正常。`addon_lutdetail10.so`（`fa458b41…`，1,847,164 B）已注入并验证；`.ko` 不变。
+
+## 0. v2.4a：VM bridge 相机句柄失效自动恢复（2026-12-20）
+
+- 用户 20:15 报错 `VM bridge 在运行，但相机句柄已失效/相机不在 VM 中`。不是 v2.3 回归：v2.2/v2.3 的 `app_inject.py` / `VM-Bridge` 字节相同；`.so/.ko` 无 USB reset。
+- 证据：VM dmesg 11:37:25 `054c:0336` → 11:45:19 USB disconnect → 20:13–20:15 host `0d99`；旧 bridge 存活；手动 attach + 重启后同一份 v2.3 detect OK；host 0d99 + VM 无 Sony + 旧 bridge 复现原 traceback。
+- 修复（App v2.4，代码审查后修订）：`--recover` 仅手动动作；按 host IP / `A7R3_VM_NAME` 找 Parallels VM（不猜唯一 VM）；`prlsrvctl usb list` 枚举后才 attach（无硬编码 fallback；其他 VM 占用则中止）；guest `lsusb` 精确 `054c:(0d99|0336|02a9)`；`prlctl exec` 预检 listener cmdline/脚本/python 后才杀旧 bridge（预检失败不杀）；原 cwd 重启；最多 2 轮；错误分 `connect`/`operation`；Swift 仅 connect 清状态，poll 退避 15s，成功 detect 后暂缓 poll 10s 避免 auto-inject 被抢 busy。
+- 实测（最终修订版）：用户重启相机后 VM 0d99 + stale bridge → `--detect --recover` 自动重启 bridge → `im.elf PID=155`（`v24-auto-recovery-final.log.gz`）；`--inject --recover` RC0、`a7r3_fl4` 已加载、`SDK_TAB7_INSTALLED=1`、`SDK_LUT_ABI=3`、`SDK_LUT_READY=0x10000`（`v24-final-inject.log.gz` / `v24-fl4-after-recover.txt`）。
+- 独立 live acceptance（审查前构建）：host 0d99 stale bridge 自动 attach + 重启，7.07s PASS；`v24-independent-step*.txt`。原场景（审查前构建）约 5s；bridge 被 kill 2 轮约 19s（会话观察）。
+- 交叉审查：3 agents；代码/发布审查的 P1（预检先于杀旧 bridge、去 fallback、错误分型、env 名、poll 竞态）已在最终版修订；最终版实测 VM 0d99 stale bridge 恢复 + 注入。host 0d99 attach 的最终去 fallback 版本未再次单独 detach 复测；UTM 未测。
+
+## 0. v2.4：VM bridge 相机句柄失效自动恢复（2026-12-20）
+
+- 用户 20:15 报错 `VM bridge 在运行，但相机句柄已失效/相机不在 VM 中`。不是 v2.3 回归：v2.2/v2.3 的 `app_inject.py` (2458cf7a…)、`VM-Bridge` (b96a0e69…) 字节相同；`.so/.ko` 无 USB reset。
+- 证据：VM dmesg 11:37:25 `054c:0336` → 11:45:19 USB disconnect → 20:13–20:15 host `0d99`（20:14:33 hardware connection lost）；旧 bridge PID 41904 存活；20:21 手动 attach + 重启后同一份 v2.3 detect OK。复现：camera host 0d99 + VM 无 Sony + 旧 bridge → 原 traceback；attach 到 VM 不重启 bridge 仍报错；重启 bridge 后成功。
+- 修复（App v2.4，仅 app_inject/Swift/README）：`--recover` 用于手动「检测 VM/一键注入/卸载」；3s poll 不带。自动：按 host IP 找 Parallels VM → `prlsrvctl usb list -j` 找 present Sony → `prlctl set --device-connect`（其他 VM 已占用则中止）→ guest `lsusb` → 校验 9999 listener 是 bridge 后重启 → wait `BRIDGE_READY` → ping；最多 2 轮；失败带原始错误与手动指引。Swift 出错清 `connected`/`didAutoInject`、轮询退避 15s；编译/签名 v2.4 (2.4/6)。
+- 实测：
+  - 原场景（camera 0d99 on host + stale bridge）：`--detect --recover` 自动 `attach 'ILCE-7RM3A' 成功` → 重启 bridge → `im.elf PID=155`，约 5s；`v24-auto-recovery.log`。
+  - 普通 poll 路径（不带 `--recover`）：仍旧错误，VM 无 Sony；显式 `--recover` 才恢复（确认不会 3s 循环 attach）。
+  - bridge 被 kill（camera 在 VM）：2 轮恢复约 19s。
+  - 恢复后 `--inject --recover` RC0；相机 `/proc/modules` 有 `a7r3_fl4`；`SDK_TAB7_INSTALLED=1`、`SDK_LUT_ABI=3`、`SDK_LUT_READY=0x10000`；`v24-inject-after-recover.log.gz`。
+  - 健康连接 detect 不触发恢复。
+- 边界：仅 Parallels（`prlctl/prlsrvctl`，Desktop 20.2.2 实测）；UTM 未测/手动；attach 不持久；不自动重启 VM；不自动重载 RAM addon（检测成功后自动注入路径重载）；Swift 输出仍缓冲，恢复步骤不会实时滚动。
 
 ## 0. v2.3：LUT 细节 / PP Detail 移植（2026-12-20）
 
