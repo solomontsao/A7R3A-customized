@@ -15,6 +15,10 @@
 - `v242-poll-cs-baseline3-v242a.log` — v2.4.2a 真机：CS+3 基线 03 → 选 LUT 后 00 → 关闭恢复 03；PP state 活跃期 01f9；用户确认 -7 软/+7 锐/+3 恢复。
 - `v242-poll-final-v242c.log` — 最终 v2.4.2c 真机：PP state 保持新值、reasserts=13/detail_reasserts=17/reassert_fail=0、关闭恢复基线；用户确认冷启动首进 60 项。
 - `v242-final-inject.log.gz` / `v242-v242a-inject.log.gz` / `v242-final-stat.txt` — v2.4.2 注入与最终 STAT。
+- `v242-fields-poll-landing-effects.log` — 六字段落位轮询（Mode/VH/BW/Limit/Level 与效果切换；400 活跃样本 state==copyB）。
+- `v242-fields-poll-crisp-hi.log` — Crisp7/Hi4 独立补测轮询。
+- `v242-fields-final-stat.txt` — 最终 v2.4.2c STAT（bits=04702210、state=a=b=01f90002000704、ovr=1、reassert_fail=0）。
+- `v242-fields-reinject-crisp-hi.log.gz` — 补测前重新注入日志。
 - `v241-b-acceptance-addon.log.gz` / `v241-b-acceptance-stat.txt` — v2.4.1 用户 A→B→A：新默认 0x2210、reset 日志、STAT bits/state/copyB；copyA 异常原样记录。
 - `v241-final-addon.log.gz` / `v241-final-inject.log.gz` / `v241-final-stat.txt` — 最终 addon11c + 旧 ABI3 ko 注入后的初始默认。
 - `v241-rescan-addon.log.gz` / `v241-rescan-stat.txt` — 用户刷新 SD LUT 后细节恢复默认；LUT 界面未关闭（原 UI 显示），随后重选 LUT2。

@@ -7,6 +7,17 @@
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
 
+## 0. v2.4.2 六项二级字段复验（2026-12-21，LUT Detail 落位 + 效果）
+
+- 对象：v2.4.2c（App 2.4.2/build8、addon `56d757c3…`、ko `8da261c0…`）；LUT24、PP=关、Creative Style Sharpness=0。
+- **落位（state+copyB）**：两次轮询共 400 个活跃 STAT 样本，全部 `sel=24`、`ovr=1`、`state==copyB`、`reassert_fail=0`。逐项实测（bits / state=copyB）：
+  - 默认 `00002210 / 01f90002000000`；Mode 自动 `00002200 / 00f90002000000`；VH+2 `00002400 / 00f90202000000`；BW Type5 `00004400 / 00f90204000000`；Limit7 `00074400 / 00f90204070000`；Crisp7 `00774400 / 00f90204070700`；Hi4 `04774400 / 00f90204070704`；Level+7 `0477440e / 00070204070704`；Mode 手动全 max `0477441e / 01070204070704`；VH−2 全 max `0477401e / 0107fe04070704`；Limit0 全 max `0470441e / 01070204000704`；独立补测 Crisp7 `00702210 / 01f90002000700`、Hi4 `04702210 / 01f90002000704`。
+  - 原始：`tests/evidence/v242-fields-poll-landing-effects.log`、`v242-fields-poll-crisp-hi.log`、`v242-fields-final-stat.txt`（最终 `bits=04702210 ... ovr=1`、`state=a=b=01f90002000704`、`reassert_fail=0`）。`copyA` 是 co-tenant 通道，不作判据（本轮多数样本也相等，但不强求）。
+- **画面效果（用户 A/B，预览/JPEG 主观判断）**：Mode 自动↔手动 **明显**；V/H +2↔−2 **轻微**（方向性）；B/W Type5↔Type1 **轻微**；Limit 7↔0 **明显**；Crispening 7↔0 **明显**；Highlight 4↔0 **明显**。未做客观 MTF/频谱；V/H、B/W 幅度小；其他 LUT/PP=开/视频未测。
+- 静态：6 项均经 UI→packer→state 全链；所有字段被 PP Detail packers 0x638793F8/0x638BE950（选择子 0x61/62、0x3B/3C）与 0x63B73448 读取；`0x63B69350` 与 PP Detail 无关。静态未证明进入具体边缘增强算法；效果以用户 A/B 为准。
+- 审查发现：① `fl4_abi.h` 的 FD_DETAIL RESET 默认之前仍为旧 `{0,0,0,2,7,0,0}`（发布 ko 用新 `{-7,1,0,2,0,0,0}` 编译）；本轮已对齐源码，重建哈希与发布 ko 同为 `8da261c0…`（`fl4.c` 静态 detail 旧默认与发布 ko 一致，运行时被 addon SET 覆盖）。② `detail_reassert_fail>=16` 单向 latch（本轮 0，未触发）。③ 详细报告：`a7r3/work/r3a-inject/LUT-DETAIL-FIELDS-VERIFY-20261221.md` + `LUT-DETAIL-CONSUMER-AUDIT-agent59.md`。
+- 本轮未改运行时行为、未发新版本；仅补验证记录与源码头默认值对齐。
+
 ## 0. v2.4.2：CS Sharpness 接管 + PP Detail 漂移回写 + 冷启动 LUT 列表（2026-12-21）
 
 - 问题①：PP=关时创意风格 Sharpness `0x64611D5A`（+3）仍叠加 LUT Detail；用户确认 CS +3 + LUT Detail -7 仍锐、CS=0 后 -7 软/+7 锐。根因：v2.4.1 只写 PP Detail state `0x64611836..3C`/copies，未接管 CS；且 native `0x4074` 整机 apply 会重写 PP state 为旧 stock（`state=00000002070000`、`copyB=01f90002…`、`ovr=1` 过期）。
