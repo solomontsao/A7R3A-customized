@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App v2.4）
+# A7R3A 拓展菜单注入器（macOS App v2.4.1）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -77,6 +77,15 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - VM 中：`fuser -k 9999/tcp; cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py`
   - 等待 bridge 启动并 ping 成功后点「检测 VM」。
 
+## LUT 细节默认值（v2.4.1，B 方案）
+
+- 默认七项：**细节等级 -7 / 模式 手动 / V/H 平衡 0 / B/W 平衡 Type3 / 限制 0 / Crispening 0 / 高亮细节 0**（`SDK_LUT_DETAIL=0x2210`）。
+- **每次实际切换 LUT 都重置**为这组默认值（A→B、B→A、关闭后再选、切包后当前 LUT 变 Off 等）；手动调整只保留到下一次实际切换。
+- 选中**当前同一个 LUT**再次确认不算切换，保留手动值；只打开列表、滚动、切包但当前 LUT 未变也不重置。
+- 实现：addon 的 static 初值/reset 改为新默认；`a7r3_lut_select` 仅在选中的全局 LUT 变化（`g != g_selected_idx`）时先 `a7r3_lut_detail_reset()` 再 `push_live_apply()`；切包导致当前 LUT 不可见、刷新 SD LUT 导致选中清 0 时同样重置。`.ko` 不变（v2.4 的 ABI3 ko，`4b981e7f…`），addon 在 install/每次切换显式发 `FD_DETAIL SET`，无需重启相机。
+- 验收：用户确认 A→B→A 每次都回到上述七项、同 LUT 重选保留手动值、同 LUT 内 Level -7↔+7 预览锐度明显变化、两张 JPEG 明显不同。
+- 已知 anomaly：`state` 与 `copyB` 回读为 `01f90002000000`；`copyA` 被 av-cam 的原生 writer 覆盖（非默认值，baseline 亦如此）。v2.4.1 不声称三份拷贝都相等；预览/JPEG 实际效果已由用户确认。
+
 ## LUT 风格列表修复（v2.4）
 
 - 现象：读取 SD 卡 LUT 包后，第 3 页「自定义 LUT 风格」只显示“关闭 + 第一个滤镜”；选「全部」也一样；退出第 7 类再进第 3 页后恢复正常（60 项）。
@@ -92,7 +101,7 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - 第 2 页：限制（0…7）、Crispening（0…7）、高亮细节（0…4）。
 - 浮窗：主面板第 8 行 **LUT细节**（左右调 Level）；ENTER 进入 7 行详情页；ENTER 提交关闭；详情页 MENU 返回主面板（保留修改），主面板 MENU 整体回滚。
 - 选中 LUT 后，LUT 细节会把七个 PP Detail 字段写入 av-cam 的 PP Detail 状态/消费者副本，并作用于预览与直出 JPEG；关闭 LUT（选「关闭」）时恢复进入前的 PP Detail 状态。真机已确认：预览 Level +7↔-7 锐度明显变化；同参数下两张 JPEG 锐度不同；关闭 LUT 后恢复。
-- 默认：Level 0 / Mode Auto / V/H 0 / B/W Type3 / Limit 7 / Crispening 0 / High-light 0。选中 LUT 即应用这组默认 Detail（可能改变旧版 LUT 的默认锐度观感）；请按需调节。
-- 仅与 v2.3 的 `a7r3_fl4_r3a.ko`（ABI v3）匹配；旧 `.ko` 下 LUT 细节不可用（`SDK_LUT_ABI_MISMATCH=3`）。
+- 默认（v2.4.1）：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / High-light 0**；每次实际切换 LUT 重置为该组（同 LUT 重选保留手动值）。
+- 与 v2.3/v2.4 的 `a7r3_fl4_r3a.ko`（ABI v3，`4b981e7f…`）匹配；旧 ABI<3 `.ko` 下 LUT 细节不可用（`SDK_LUT_ABI_MISMATCH=3`）。v2.4.1 未改内核模块。
 - 由于是直接状态覆写，使用 LUT 细节期间不要改相机 PP 的 Detail 设置；若改了，重新选一次 LUT/调整 LUT细节 可再覆写。Mode=Auto 时其余六项的自动优化语义尚未逐项验证；需要完整手动效果请用 Mode=Manual。
 - LUT 细节复位：`恢复全部默认` 会同时复位 LUT Detail 并恢复 PP Detail 状态。

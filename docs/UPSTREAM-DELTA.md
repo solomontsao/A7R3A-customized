@@ -52,6 +52,14 @@
    - `--header` 改为输出 raw fallback 数组（避免与 runtime `g_dual_level_rec` 重定义冲突）。
 
 
+
+## v2.4.1 — LUT 细节默认值与 B 方案切换重置（2026-12-21）
+
+- shallow commit `9ad8294`：`a7r3_lut.c` static 默认为 Level -7(索引0)/Mode Manual(1)/VH0(2)/Type3(2)/Limit 0/Crisp 0/Hi 0；`a7r3_lut_detail_reset()` 同步。
+- `a7r3_lut_select()` 仅在全局选中 LUT 实际改变（`g != g_selected_idx`）时 reset；同 LUT 重选保留手动值。`a7r3_lut_set_pack` 清选中、`a7r3_lut_rescan_sd_sync` 清选中、`a7r3_lut_reset`、`a7r3_lut_install` 也 reset。
+- `.ko` 未改（ABI3 `4b981e7f…`）；未改 kernel default（回退试验性改动，避免需重启且未实测新 ko）；addon 在 install/每次切换显式发 `FD_DETAIL SET`。
+- App 2.4.1 / build 7；addon `dfef83d9…`（1,848,088 B）；证据 `v241-*`。copyA 被 av-cam 原生 writer 覆盖，只声称 state/copyB 回读；预览/JPEG 由用户确认。
+
 ## v2.4 修复（App + .so）
 
 - **LUT 风格列表**（`a476f41`）：`tab7_mlt_update_hook` 在 Tab7 首次布局前自动扫一次 SD LUT，修掉“扫描前页面缓存 2 项”；用户实测直接显示 60 项、按包过滤正常。

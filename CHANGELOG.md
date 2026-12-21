@@ -1,5 +1,16 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.4.1 — 2026-12-21
+
+### Changed — LUT 细节默认值（B 方案）
+- 默认七项改为：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / 高亮细节 0**（`SDK_LUT_DETAIL=0x2210`；raw `01f90002000000`）。
+- 每次**实际切换 LUT** 重置为这组默认值（A→B、B→A、关闭后再选、切包变 Off、刷新 SD LUT 清选中）；同 LUT 重选保留手动值；只打开列表/滚动/切包但当前 LUT 不变不重置。
+- `a7r3_lut_select` 仅在所选全局 LUT 变化时先 reset 再 push；`a7r3_lut_install`/reset/切包清选中/重扫清选中同步 reset。
+- `.ko` **不变**（仍 ABI3 `4b981e7f…`）；addon 显式发 `FD_DETAIL SET`，无需重启相机。App 2.4.1/build7；addon `dfef83d9…`（1,848,088 B）。
+- 用户验收：A→B→A 每次都回 `-7/手动/0/Type3/0/0/0`；同 LUT 重选保留手动值；同一 LUT Level -7↔+7 预览锐度明显变化、两张 JPEG 明显不同。
+- STAT `bits=00002210 level=-7 mode=1 vh=0 bw=2 limit=0 crisp=0 hi=0`，state/copyB=`01f90002000000`；copyA 被 av-cam 原生 writer 覆盖（baseline 亦非零），不声称三份相等；实际预览/JPEG 已由用户确认。
+- 交叉审查后新增：SD LUT 刷新清选中路径重置；保持旧 ko 并回退 kernel 默认源改动（避免新 ko 未加载/需冷启动）；App 重签/清 pycache；copyA 声明收窄。
+
 ## V1.80 DisplayCal · macOS App v2.4 — 2026-12-20
 
 ### Fixed — LUT 风格列表只显示 2 项

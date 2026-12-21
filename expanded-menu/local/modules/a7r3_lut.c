@@ -70,11 +70,14 @@ static int g_fade_idx     = 0; /* 0 */
  * menu option indices: Level 0..14 => -7..+7, VH 0..4 => -2..+2,
  * BW 0..4 => Type1..Type5, Mode 0=Auto/1=Manual, Limit/Crisp 0..7, Hi 0..4.
  * State is global like the other LUT adjustments, not per-look. */
-static int g_detail_level_idx = 7;  /* 0 */
-static int g_detail_mode_idx  = 0;  /* Auto */
+/* v2.4.1 defaults: Level -7, Mode Manual, V/H 0, B/W Type3,
+ * Limit 0, Crispening 0, Hi 0.  These are also re-applied on every
+ * actual LUT switch (B semantics; see a7r3_lut_select). */
+static int g_detail_level_idx = 0;  /* -7 */
+static int g_detail_mode_idx  = 1;  /* Manual */
 static int g_detail_vh_idx    = 2;  /* 0 */
 static int g_detail_bw_idx    = 2;  /* Type3 */
-static int g_detail_limit_idx = 7;  /* 7 (least limiting) */
+static int g_detail_limit_idx = 0;  /* 0 */
 static int g_detail_crisp_idx = 0;  /* 0 */
 static int g_detail_hi_idx    = 0;  /* 0 */
 static uint8_t g_look_mono[A7R3_LUT_MAX_LOOKS];  /* 1 = monochrome look */
@@ -1211,6 +1214,11 @@ static int try_load_bundle_internal(int prefer_sd)
         str_copy_cap(g_look_names[i], g_merge_names[i], 32u);
     g_num_looks = new_cnt;
     g_selected_idx = 0;
+    /* A rescan always drops the active look to Off; treat that actual
+     * selection change like pack-clear (review finding): reset LUT Detail
+     * before the Off state is committed.  Failed scans return above and
+     * preserve both selection and detail state. */
+    a7r3_lut_detail_reset();
     if (g_pack_sel > g_pack_num)
         g_pack_sel = 0;
     push_live_apply();
@@ -1261,6 +1269,7 @@ int a7r3_lut_install(void)
      * worker forever when no card is present (ISSUE-TOUCH-V132).  Leave the
      * list empty/ready; user can trigger "刷新 SD 卡 LUT 包" explicitly. */
     g_lut_installed = 1;
+    a7r3_lut_detail_reset();
     a7r3_log_hex("SDK_LUT_READY=",
                  ((unsigned long)(g_kmod_ready ? 1u : 0u) << 16) |
                  ((unsigned long)(unsigned)g_num_looks & 0xffffu));
@@ -1374,10 +1383,18 @@ int a7r3_lut_get_selected(void)
 void a7r3_lut_select(int idx)
 {
     int g = lut_visible_to_global(idx);
+    int changed;
 
     if (g < 0 || g > g_num_looks)
         g = 0;
+    changed = (g != g_selected_idx);
     g_selected_idx = g;
+    /* B semantics (v2.4.1): every actual LUT switch re-applies the default
+     * LUT Detail group before the new look is committed.  Selecting the
+     * already-active look again is not a switch and keeps manual edits
+     * until the next actual switch. */
+    if (changed)
+        a7r3_lut_detail_reset();
     push_live_apply();
     a7r3_log_hex("SDK_LUT_SEL=", (unsigned long)(unsigned)g);
     a7r3_log_hex("SDK_LUT_MONO=",
@@ -1414,6 +1431,9 @@ void a7r3_lut_set_pack(int idx)
     g_pack_sel = idx;
     if (g_selected_idx != 0 && lut_global_to_visible(g_selected_idx) == 0) {
         g_selected_idx = 0;
+        /* pack filter made the active look invisible: that is an actual
+         * selection change (to Off), so reset the detail group too. */
+        a7r3_lut_detail_reset();
         push_live_apply();
     }
     a7r3_log_hex("SDK_LUT_PACKSEL=", (unsigned long)(unsigned)idx);
@@ -1560,13 +1580,14 @@ void a7r3_lut_detail_set_hi(int idx)
 
 void a7r3_lut_detail_reset(void)
 {
-    g_detail_level_idx = 7;
-    g_detail_mode_idx  = 0;
-    g_detail_vh_idx    = 2;
-    g_detail_bw_idx    = 2;
-    g_detail_limit_idx = 7;
-    g_detail_crisp_idx = 0;
-    g_detail_hi_idx    = 0;
+    g_detail_level_idx = 0;   /* -7 */
+    g_detail_mode_idx  = 1;   /* Manual */
+    g_detail_vh_idx    = 2;   /* 0 */
+    g_detail_bw_idx    = 2;   /* Type3 */
+    g_detail_limit_idx = 0;   /* 0 */
+    g_detail_crisp_idx = 0;   /* 0 */
+    g_detail_hi_idx    = 0;   /* 0 */
+    a7r3_log_hex("SDK_LUT_DETAIL_RESET=", 1UL);
     push_detail_apply();
 }
 

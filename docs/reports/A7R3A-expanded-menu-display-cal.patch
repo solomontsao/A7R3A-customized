@@ -2378,10 +2378,10 @@ index 0000000..3fb9dac
 +#endif /* A7R3_GESTURE_H */
 \ No newline at end of file
 diff --git a/local/modules/a7r3_lut.c b/local/modules/a7r3_lut.c
-index 92b4362..a328284 100644
+index 92b4362..2910eb1 100644
 --- a/local/modules/a7r3_lut.c
 +++ b/local/modules/a7r3_lut.c
-@@ -66,6 +66,17 @@ static int g_sat_idx      = 6; /* 0 */
+@@ -66,6 +66,20 @@ static int g_sat_idx      = 6; /* 0 */
  static int g_hi_idx       = 6; /* 0 */
  static int g_sh_idx       = 6; /* 0 */
  static int g_fade_idx     = 0; /* 0 */
@@ -2389,17 +2389,20 @@ index 92b4362..a328284 100644
 + * menu option indices: Level 0..14 => -7..+7, VH 0..4 => -2..+2,
 + * BW 0..4 => Type1..Type5, Mode 0=Auto/1=Manual, Limit/Crisp 0..7, Hi 0..4.
 + * State is global like the other LUT adjustments, not per-look. */
-+static int g_detail_level_idx = 7;  /* 0 */
-+static int g_detail_mode_idx  = 0;  /* Auto */
++/* v2.4.1 defaults: Level -7, Mode Manual, V/H 0, B/W Type3,
++ * Limit 0, Crispening 0, Hi 0.  These are also re-applied on every
++ * actual LUT switch (B semantics; see a7r3_lut_select). */
++static int g_detail_level_idx = 0;  /* -7 */
++static int g_detail_mode_idx  = 1;  /* Manual */
 +static int g_detail_vh_idx    = 2;  /* 0 */
 +static int g_detail_bw_idx    = 2;  /* Type3 */
-+static int g_detail_limit_idx = 7;  /* 7 (least limiting) */
++static int g_detail_limit_idx = 0;  /* 0 */
 +static int g_detail_crisp_idx = 0;  /* 0 */
 +static int g_detail_hi_idx    = 0;  /* 0 */
  static uint8_t g_look_mono[A7R3_LUT_MAX_LOOKS];  /* 1 = monochrome look */
  
  static char g_look_names[A7R3_LUT_MAX_TOTAL][32];
-@@ -326,8 +337,43 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
+@@ -326,8 +340,43 @@ static int parse_and_validate_bundle(const uint8_t *buf, unsigned len,
                                       int *out_count, uint32_t *out_digest,
                                       char names[A7R3_LUT_MAX_TOTAL][32]);
  
@@ -2445,7 +2448,7 @@ index 92b4362..a328284 100644
  static int validate_entry_text(const uint8_t *src, unsigned size, char *short_name);
  
  /* Transcode one ZPLOOK01 entry into the merged catalog's ZVLOOK01 layout. */
-@@ -862,7 +908,9 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
+@@ -862,7 +911,9 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
  {
      char root_path[8];
      void *drv = NULL;
@@ -2456,7 +2459,7 @@ index 92b4362..a328284 100644
  
      if (!g_fsys_get_drv || !g_fsys_get_mutex || !g_fsys_unlock_dev)
          return -1;
-@@ -871,23 +919,62 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
+@@ -871,23 +922,62 @@ static int acquire_drive(char drive, void **out_drv, int *out_mutex, uint8_t *ou
      root_path[2] = '\\';
      root_path[3] = '\0';
  
@@ -2528,7 +2531,7 @@ index 92b4362..a328284 100644
      return 0;
  }
  
-@@ -1063,11 +1150,13 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1063,11 +1153,13 @@ static int try_load_bundle_internal(int prefer_sd)
      if (!found && g_fsys_mount_drives) {
          unsigned drives = g_fsys_mount_drives();
          int d_idx;
@@ -2545,7 +2548,7 @@ index 92b4362..a328284 100644
              g_merge_count = 0u;
              g_pack_num = 0;
              for (dir_i = 0u; dir_i < 2u; dir_i++) {
-@@ -1076,6 +1165,10 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1076,6 +1168,10 @@ static int try_load_bundle_internal(int prefer_sd)
                      ((unsigned long)(unsigned char)('A' + d_idx) << 16) |
                      (unsigned long)(unsigned char)dirs[dir_i][0]);
                  n = try_read_sd_dir((char)('A' + d_idx), dirs[dir_i], &len);
@@ -2556,7 +2559,7 @@ index 92b4362..a328284 100644
                  if (n > 0)
                      got += (unsigned)n;
              }
-@@ -1101,8 +1194,13 @@ static int try_load_bundle_internal(int prefer_sd)
+@@ -1101,8 +1197,13 @@ static int try_load_bundle_internal(int prefer_sd)
          }
      }
  
@@ -2571,7 +2574,19 @@ index 92b4362..a328284 100644
  
      new_cnt = (int)g_merge_count;
      refresh_mono_flags(new_cnt);
-@@ -1159,9 +1257,9 @@ int a7r3_lut_install(void)
+@@ -1113,6 +1214,11 @@ static int try_load_bundle_internal(int prefer_sd)
+         str_copy_cap(g_look_names[i], g_merge_names[i], 32u);
+     g_num_looks = new_cnt;
+     g_selected_idx = 0;
++    /* A rescan always drops the active look to Off; treat that actual
++     * selection change like pack-clear (review finding): reset LUT Detail
++     * before the Off state is committed.  Failed scans return above and
++     * preserve both selection and detail state. */
++    a7r3_lut_detail_reset();
+     if (g_pack_sel > g_pack_num)
+         g_pack_sel = 0;
+     push_live_apply();
+@@ -1159,10 +1265,11 @@ int a7r3_lut_install(void)
          g_tntfs_fread    = (lut_tntfs_fread_fn)(uintptr_t)(mc_base + MC_TNTFS_FREAD);
      }
  
@@ -2582,9 +2597,11 @@ index 92b4362..a328284 100644
 +     * worker forever when no card is present (ISSUE-TOUCH-V132).  Leave the
 +     * list empty/ready; user can trigger "刷新 SD 卡 LUT 包" explicitly. */
      g_lut_installed = 1;
++    a7r3_lut_detail_reset();
      a7r3_log_hex("SDK_LUT_READY=",
                   ((unsigned long)(g_kmod_ready ? 1u : 0u) << 16) |
-@@ -1189,6 +1287,7 @@ void a7r3_lut_reset(void)
+                  ((unsigned long)(unsigned)g_num_looks & 0xffffu));
+@@ -1189,6 +1296,7 @@ void a7r3_lut_reset(void)
      g_hi_idx       = 6;
      g_sh_idx       = 6;
      g_fade_idx     = 0;
@@ -2592,7 +2609,7 @@ index 92b4362..a328284 100644
      push_live_apply();
  }
  
-@@ -1200,8 +1299,10 @@ int a7r3_lut_is_ready(void)
+@@ -1200,8 +1308,10 @@ int a7r3_lut_is_ready(void)
          g_kmod_ready = 1;
          try_load_bundle_internal(0);
      }
@@ -2605,7 +2622,36 @@ index 92b4362..a328284 100644
  }
  
  /* ---- pack view ----------------------------------------------------------
-@@ -1385,6 +1486,90 @@ void a7r3_lut_set_fade(int idx)
+@@ -1273,10 +1383,18 @@ int a7r3_lut_get_selected(void)
+ void a7r3_lut_select(int idx)
+ {
+     int g = lut_visible_to_global(idx);
++    int changed;
+ 
+     if (g < 0 || g > g_num_looks)
+         g = 0;
++    changed = (g != g_selected_idx);
+     g_selected_idx = g;
++    /* B semantics (v2.4.1): every actual LUT switch re-applies the default
++     * LUT Detail group before the new look is committed.  Selecting the
++     * already-active look again is not a switch and keeps manual edits
++     * until the next actual switch. */
++    if (changed)
++        a7r3_lut_detail_reset();
+     push_live_apply();
+     a7r3_log_hex("SDK_LUT_SEL=", (unsigned long)(unsigned)g);
+     a7r3_log_hex("SDK_LUT_MONO=",
+@@ -1313,6 +1431,9 @@ void a7r3_lut_set_pack(int idx)
+     g_pack_sel = idx;
+     if (g_selected_idx != 0 && lut_global_to_visible(g_selected_idx) == 0) {
+         g_selected_idx = 0;
++        /* pack filter made the active look invisible: that is an actual
++         * selection change (to Off), so reset the detail group too. */
++        a7r3_lut_detail_reset();
+         push_live_apply();
+     }
+     a7r3_log_hex("SDK_LUT_PACKSEL=", (unsigned long)(unsigned)idx);
+@@ -1385,6 +1506,91 @@ void a7r3_lut_set_fade(int idx)
      push_live_apply();
  }
  
@@ -2683,13 +2729,14 @@ index 92b4362..a328284 100644
 +
 +void a7r3_lut_detail_reset(void)
 +{
-+    g_detail_level_idx = 7;
-+    g_detail_mode_idx  = 0;
-+    g_detail_vh_idx    = 2;
-+    g_detail_bw_idx    = 2;
-+    g_detail_limit_idx = 7;
-+    g_detail_crisp_idx = 0;
-+    g_detail_hi_idx    = 0;
++    g_detail_level_idx = 0;   /* -7 */
++    g_detail_mode_idx  = 1;   /* Manual */
++    g_detail_vh_idx    = 2;   /* 0 */
++    g_detail_bw_idx    = 2;   /* Type3 */
++    g_detail_limit_idx = 0;   /* 0 */
++    g_detail_crisp_idx = 0;   /* 0 */
++    g_detail_hi_idx    = 0;   /* 0 */
++    a7r3_log_hex("SDK_LUT_DETAIL_RESET=", 1UL);
 +    push_detail_apply();
 +}
 +

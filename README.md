@@ -1,11 +1,11 @@
-# A7R3A-customized · V1.80 DisplayCal · macOS App v2.4
+# A7R3A-customized · V1.80 DisplayCal · macOS App v2.4.1
 
 Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 + 屏幕校色 + 水平仪/直方图同显 + macOS 注入 App。
 
 - 适用固件：**fw 1.00 / build `37161_01.2021032401`**；其他机型/固件不要使用。
 - **纯 RAM**：不写 Flash / Backup / NVRAM；断电或拔电池即恢复。
 - 版本：`V1.80 DisplayCal`（在 2026-12-18 的 A7R3A 集成修订；菜单内版本行仍是上游的 `V1.80`）。
-- macOS App：**v2.4**（2026-12-20，自动恢复相机句柄失效 + 修复 LUT 风格列表只显示 2 项；LUT 细节 / ABI v3 沿用 v2.3；旧 v2.3 / v2.2 / v2.1 / v2.0 release 保留为历史）。
+- macOS App：**v2.4.1**（2026-12-21，LUT 细节默认值改为 -7/手动/0/Type3/0/0/0，且每次实际切换 LUT 重置；`.ko` 不变；v2.4 / v2.3 / v2.2 / v2.1 / v2.0 release 保留为历史）。
 - 基于 [1219864497a-tech/A7R3A-expanded-menu](https://github.com/1219864497a-tech/A7R3A-expanded-menu) V1.80（commit `f026721`）。
 - 旧 MD3 研究已归档到 [`legacy-md3/`](legacy-md3/)，不要再用旧 `build/demo_a7r3a_final_sfx.so` 作为本版安装包。
 
@@ -19,6 +19,7 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 | **水平仪 + 直方图同显（双显）** | ✅ 已验证 | 第 1 页第 2 行开启；退出菜单按 DISP 切到电子水平仪档，同时显示水平仪和直方图。修了 A7R3A 直方图 WID（`0xd9d2f364`）+ 2380B 双显载荷 |
 | **SD 卡 LUT** | ✅ 已验证 | 第 3 页 → **SD 卡 LUT 包**（v2.1：空列表时打开即自动扫描）；6 包 / 60 looks 加载、Kodak 生效、关闭恢复、重复刷新通过 |
 | **LUT 细节（PP Detail）** | ✅ 预览/JPEG 通过 | v2.3：第 3 页独立「LUT细节」/ 浮窗第 8 行；Level -7..+7 + Mode/VH/BW/Limit/Crispening/Highlight；Level A/B 预览可见、两张 JPEG 不同、关闭 LUT 恢复 |
+| **LUT 细节默认值（v2.4.1）** | ✅ 用户实测 | 默认 **-7 / 手动 / 0 / Type3 / 0 / 0 / 0**；每次实际切换 LUT 重置；同 LUT 重选不重置；A→B→A 通过，预览/JPEG Level A/B 通过 |
 | **快门音效 SFX** | ✅ 触发模式通过 | v2.2：A/B/C（机械/电子/均启用）自定义音正常；机械快门+电子前帘时「电子快门启用」不触发自定义音（但机械本体声仍在）；SD WAV 未复测 |
 | **画幅遮罩** | ⚠ 4:3 通过 | 第 2 页第 6 行 → 4:3 / 1:1 / 2.35:1 与 3 种样式；4:3 用户确认，其余未逐项确认 |
 | **B门 14-bit RAW** | ⚠ 开关通过 | 第 1 页第 6 行开关/状态通过；未解码验证 14-bit RAW 文件 |
@@ -39,19 +40,20 @@ Sony **ILCE-7RM3A（A7R3A）** 原生第 7 类「拓展菜单」完整移植版 
 - **双显未生效**：上游使用了 A7R3 的 `WID_HISTOGRAM=0xc96d8ddc`；A7R3A 实测是 `0xd9d2f364`，且缺少 runtime dual-HUD payload。已改 ID、内嵌 2380B fallback、启动时上传 runtime payload，并增加 `SDK_DUAL_*` 遥测。
 - **App 连接自动恢复（v2.4）**：v2.3 报错 `VM bridge 在运行，但相机句柄已失效/相机不在 VM 中` 不是 v2.3 回归（v2.2 App/Bridge 字节相同）。根因是相机离开 VM 后旧 bridge 仍缓存句柄；20:15 报错时 host 0d99、VM 无 Sony、11:37 bridge 存活。v2.4 在「检测 VM/注入」自动做 Parallels USB attach → 确认 guest lsusb → 仅重启 bridge listener → ping；实测 5s 恢复、注入 RC0。
 - **LUT 风格列表修复（v2.4）**：原生第 3 页在扫描前已渲染并缓存 2 项；进入 Tab7 时先在布局前扫描 SD LUT，列表直接 60 项、按包过滤；用户实测通过。
+- **LUT 细节默认值（v2.4.1，B 方案）**：默认 **-7 / 手动 / 0 / Type3 / 0 / 0 / 0**；每次实际切换 LUT 重置；同 LUT 重选保留手动值；用户 A→B→A 实测通过，同一 LUT Level -7↔+7 预览锐度明显变化、两张 JPEG 不同。`.ko` 不变。
 - **LUT 细节（v2.3）**：PP Detail 七项通过 ABI v3 `FD_DETAIL` 写入 av-cam 状态 `0x64611836..3c` 及两个消费者拷贝；Level +7↔-7 预览锐度明显变化、JPEG 不同、关闭 LUT 恢复（`ovr=0`）。静态逆向确认 YDET 是亮度检测，不是 Detail；真正写入 `0x63bd1d40` / 候选打包器 `0x638793f8`、`0x638be950`。
 - **SD 卡 LUT 包打不开（v2.1）**：延迟 SD 扫描后刚注入时 `g_pack_num=0`、`a7r3_lut_pack_count()=1`；打开包列表只显示空“全部”。v2.1 打开「SD 卡 LUT 包」时若列表为空会自动执行 `a7r3_lut_rescan_sd_sync()`，再刷新节点数量；扫描失败时包索引也归零。
 - **快门音效“仍会响”调查（v2.2）**：v2.2 实测 电子快门启用 + 机械快门(电子前帘开) 的按下窗口没有自定义 SFX 触发（`MECH_SKIP=2`，无 `TRIG_STATE/TRIG`；试听的 PLAY 另计），用户确认声音是机械快门本体；并加固：触发前重读静音状态、非 2 值清旧状态、100ms 轮询、触发快照、EFCS 独立诊断日志。
 
 ---
 
-## 2. 下载与安装（macOS App v2.4）
+## 2. 下载与安装（macOS App v2.4.1）
 
 ### 推荐：GitHub Release
 
-到 [Releases · V1.80-DisplayCal-v2.4](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.4) 下载（旧版保留：[v2.3](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.3)、[v2.2](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.2)、[v2.1](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.1)、[v2.0](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal)）：
+到 [Releases · V1.80-DisplayCal-v2.4.1](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.4.1) 下载（旧版保留：[v2.4](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.4)、[v2.3](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.3)、[v2.2](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.2)、[v2.1](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.1)、[v2.0](https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal)）：
 
-- **`A7R3A-ExpandedMenu-macOS-v2.4.zip`** — macOS App v2.4（含 VM-Bridge、README、GPL 许可；约 142MB）
+- **`A7R3A-ExpandedMenu-macOS-v2.4.1.zip`** — macOS App v2.4.1（含 VM-Bridge、README、GPL 许可；约 134MB）
 - `addon_lut.so`、`a7r3_fl4_r3a.ko`、`dual_hud_payload.bin`、`SHA256SUMS.txt` — 手动/高级用运行时文件
 - 源码在本仓库 [`expanded-menu/`](expanded-menu/)；[`macos-app/`](macos-app/) 是 App 的 Swift/Python 源码。
 
@@ -181,15 +183,15 @@ tests/evidence/            验收日志 gzip
 
 | 文件 | 大小 | SHA-256 |
 |---|---:|---|
-| `dist/addon_lut.so` | 1,847,164 B | `fa458b41dea006c70dbf6d84b27c4c0fe2da28b230f1f0004b4d18f84292420f` |
+| `dist/addon_lut.so` | 1,848,088 B | `dfef83d973319c51f37271ca18a7f7013ff97ee1b925511d8a8e373654fa387e` |
 | `dist/a7r3_fl4_r3a.ko` | 34,448 B | `4b981e7fbbe97e7500a4b833ca44c0fb23ef0dc7126a2fda5ac280e6e5592a93` |
 | `dist/a7r3_fl4_r3a_probe.ko` | 31,132 B | `77e4a8381da3b701f21c27f21050720464e2d1966d62f8c2ccc3558bfcf05b22` |
 | `dist/dual_hud_payload.bin` | 2,392 B | `9f3218d5231a5b78fa5cfb8976db480b2527e5e919cf2d6ae4ae13b064ec4bc1` |
-| `A7R3A-ExpandedMenu-macOS-v2.4.zip` | 134,610,435 B | `64362095af5458410acb73fec70adcd58f652edb3a166bb7079bcf46627cfea4` |
+| `A7R3A-ExpandedMenu-macOS-v2.4.1.zip` | 134,705,575 B | `8c919a73f4387eebf2bb5a037fb67bd13658256646d779222603cfab9f4ccce5` |
 
 > 校验文件见 `dist/SHA256SUMS.txt` 与 Release 的 `SHA256SUMS.txt`。
 
-> 旧 release：v2.3 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.3>；v2.2 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.2>；v2.1 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.1>；v2.0 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal>。
+> 旧 release：v2.4 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.4>；v2.3 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.3>；v2.2 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.2>；v2.1 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal-v2.1>；v2.0 <https://github.com/solomontsao/A7R3A-customized/releases/tag/V1.80-DisplayCal>。
 
 ## 8. 技术来源
 

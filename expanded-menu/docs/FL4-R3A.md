@@ -260,3 +260,9 @@ coord 钩子做 `rel × stock`；绝对矩阵（`flags=0`）走的还是原来�
 - 逆向：写入 `0x63bd1d40`（request `+0x20..0x26` → state `+0x1be..0x1c4`）；候选消费者 `0x638793f8`/`0x638be950`；**YDET 是亮度检测，不是 Detail**。
 - STAT 新增一行：`a7r3_fl4: detail bits=... level=... mode=... vh=... bw=... limit=... crisp=... hi=... ovr=...`。
 - 风险：固定 A7R3A fw1.00 地址；直接覆写；其它 PP/固件未验。实测预览/JPEG/关闭恢复见根 `docs/VERIFICATION.md` v2.3。
+
+### v2.4.1 LUT Detail defaults（B 方案）
+
+- 默认七项（addon 状态）：Level -7 / Mode Manual / VH0 / BW Type3 / Limit 0 / Crisp 0 / Hi 0 → `0x2210`，raw `01f90002000000`。
+- addon install 与每次实际 LUT switch（`a7r3_lut_select` 检测 g 改变）显式 `FD_DETAIL SET`；同 LUT 重选不 reset；切包/重扫清选中也 reset。
+- `.ko` 未改（ABI3 4b981e7f…）；不依赖 kernel static default。copyA 会被 av-cam writer 覆盖，state/copyB 为有效回读；不声称三份相等。

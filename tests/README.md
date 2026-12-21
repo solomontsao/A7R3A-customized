@@ -12,6 +12,9 @@
 - `v24-final-inject.log.gz` / `v24-fl4-after-recover.txt` — 最终版恢复后 `--inject --recover` RC0、fl4 模块与 SDK 就绪输出。
 - `v24-independent-step*.txt` — 独立 live acceptance（审查前构建）：healthy → detach → no-recover error → recover 7.07s → healthy。
 - `v24-inject-after-recover.log.gz` — v2.4 审查前构建：恢复后 `--inject --recover` RC0 与 SDK 日志。
+- `v241-b-acceptance-addon.log.gz` / `v241-b-acceptance-stat.txt` — v2.4.1 用户 A→B→A：新默认 0x2210、reset 日志、STAT bits/state/copyB；copyA 异常原样记录。
+- `v241-final-addon.log.gz` / `v241-final-inject.log.gz` / `v241-final-stat.txt` — 最终 addon11c + 旧 ABI3 ko 注入后的初始默认。
+- `v241-rescan-addon.log.gz` / `v241-rescan-stat.txt` — 用户刷新 SD LUT 后细节恢复默认；LUT 界面未关闭（原 UI 显示），随后重选 LUT2。
 - LUT 风格列表修复：无独立 raw log（诊断 debug addon 的 `SDK_LUT_STY_OPEN/AFTER/NM` 已确认 count=61/7 与名字非空）；用户实测确认“直接显示 60 项、按包过滤正常”，见 VERIFICATION。
 - `addon-lutdetail-effect.log.gz` — v2.3 最终修订版：FD_DETAIL/SDK_LUT_DETAIL（默认→+7→−7→关闭）、SDK_LUT_SEL=0x0、0 SDK_FAULT。
 - `lutdetail-stat.txt` — v2.3 最终修订版：启动基线 / 默认 / 匹配 +7 / 匹配 −7（只改 Level）/ 关闭恢复的 `detail bits`、raw state/copy 回读、`ovr` 1→0、`sup=1`。

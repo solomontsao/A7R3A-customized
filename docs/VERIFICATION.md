@@ -1,11 +1,21 @@
 # V1.80 DisplayCal 真机验收记录
 
-测试日期：2026-12-18 起；v2.3 LUT Detail / v2.4 App 自动恢复 2026-12-20（Asia/Shanghai）  
+测试日期：2026-12-18 起；v2.3 LUT Detail / v2.4 App 自动恢复 / v2.4.1 LUT 细节默认值 2026-12-21（Asia/Shanghai）  
 设备：ILCE-7RM3A，fw 1.00 / build `37161_01.2021032401`，service mode，im.elf PID 155。  
-最终运行时：`dist/addon_lut.so`（v2.4，sha256 `fa458b41…420f`，1,847,164 B）  
+最终运行时：`dist/addon_lut.so`（v2.4.1，sha256 `dfef83d9…387e`，1,848,088 B）  
 内核模块：`dist/a7r3_fl4_r3a.ko`（v2.3 ABI 3，34,448 B；5/5 hooks；`SDK_LUT_ABI=0x3`）。
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
+
+## 0. v2.4.1：LUT 细节默认值 + 每次切换 LUT 重置（B 方案，2026-12-21）
+
+- 新默认：Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / 高亮细节 0；打包 `0x2210`，raw `01f90002000000`。
+- 代码：static 初值/reset 的三项（level 7→0, mode 0→1, limit 7→0）；`a7r3_lut_select` 仅在实际全局 LUT 变化时先 `a7r3_lut_detail_reset()` 再 `push_live_apply`；同一 LUT 重选不重置；切包变 Off、SD 重扫清选中、reset-all、install 均 reset。`.ko` 不变（4b981e7f…）；addon 显式 SET，无需重启。
+- 用户实测：① 选 LUT 初始七项为 -7/手动/0/Type3/0/0/0；② 改非默认后 A→B→A 均回默认；③ 同 LUT 重选保留手动；④ 同 LUT 内 Level -7↔+7 预览锐度明显变化，两张 JPEG 明显不同。
+- 日志证据：`v241-b-acceptance-addon.log.gz`（11 次 reset/0x2210；中间 0x221e Level+7、0x241e Level+7/VH+2；SEL 6→a→6 等）；`v241-b-acceptance-stat.txt`（bits=00002210 level=-7 mode=1 vh=0 bw=2 limit=0 crisp=0 hi=0 ovr=1 sup=1；state & copyB=01f90002000000）。
+- **copyA anomaly**：STAT 中 copyA=ffff9101000010，不等于 state/copyB；baseline copyA 也非零（`00009200000010`）。静态分析 av-cam `0x6387dae4` 会写 copyA+0x1bc..0x1c8；不声称三份拷贝相等。用户确认 state/copyB 路径下预览和 JPEG 的 Level A/B 均明显生效。
+- 最终 addon11c 注入（`v241-final-addon.log.gz`/`v241-final-stat.txt`）：sel=0、SDK_LUT_DETAIL=0x2210、RESET=1。用户实测刷新 SD LUT：LUT细节恢复新默认；但 LUT 界面未显示关闭（不声称刷新会关闭 LUT）；`v241-rescan-addon.log.gz`/`v241-rescan-stat.txt`，随后重选 LUT2 时 STAT sel=2、bits=00002210。
+- 交叉审查：2 个只读 agent；处理 rescan reset、kernel 决策（保持旧 ko，回退 kernel 默认源改动）、copyA 声明、App 签名/清 pycache、文档与证据。
 
 ## 0. v2.4b：LUT 风格列表只显示 2 项修复（2026-12-20）
 
