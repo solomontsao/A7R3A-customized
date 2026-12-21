@@ -54,6 +54,13 @@
 
 
 
+
+## v2.4.3 — 维护（2026-12-21）
+
+- `fl4.c`：成功 apply/restore/FD_DETAIL SET 后清零 `detail_reassert_fail`，修 16 次失败单向 latch。
+- `fl4_abi.h`：`a7r3_lut_detail_default` 对齐 `{-7,1,0,2,0,0,0}`；修正源码重建哈希 = v2.4.2 ko `8da261c0…`。
+- 产物：App 2.4.3/build9；addon 不变 `56d757c3…`；ko `e0f7a6fc…`（39,492 B，需冷启动）；probe `1154ae14…`（36,288 B）。
+
 ## v2.4.2 — Creative Style Sharpness 接管 / PP Detail 漂移重写 / 冷启动 LUT 列表重试（2026-12-21）
 
 - `kmod/fl4/fl4.c`：保存/清零/恢复 CS Sharpness state `0x64611D5A` + snapshot B `0x6419F262`；热钩子 `detail_reassert` 回读 PP state/copyB 与 CS，漂移重写，带 generation/load_busy、签名门控、失败上限 16、部分写回滚；不碰 B+0x6E2，不声称 COPY_A。

@@ -7,6 +7,14 @@
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
 
+## 0. v2.4.3 维护版（2026-12-21）
+
+- 修复 `detail_reassert_fail>=16` 单向 latch：成功 apply/restore/SET 后清零；状态/ABI/CS 语义同 v2.4.2。
+- 源码 `fl4_abi.h` 默认对齐 `{-7,1,0,2,0,0,0}`；修正源码重建与 v2.4.2 ko 哈希相同 `8da261c0…`。v2.4.2 full-source zip 已替换为 `fa7ea1c` 源码。
+- 用户真机：重启后注入 v2.4.3（ko `e0f7a6fc…`）；LUT24 + Limit7 日志 `SDK_LUT_DETAIL_LIMIT=0x7 → SDK_LUT_DETAIL=0x72210`；关闭 `0x2210`/`SEL=0`；STAT `sel=0 ovr=0`、CS `active=0 saved=0`、`reassert_fail=0`。新 ko 需冷启动。
+- 未上机验证连续 16 次失败后的 latch 恢复（需人为制造写失败）；代码级 + 编译验证。
+- 证据：`tests/evidence/v243-fresh-stat.txt`、`v243-quick-check.log.gz`、`v243-inject.log.gz`。
+
 ## 0. v2.4.2 六项二级字段复验（2026-12-21，LUT Detail 落位 + 效果）
 
 - 对象：v2.4.2c（App 2.4.2/build8、addon `56d757c3…`、ko `8da261c0…`）；LUT24、PP=关、Creative Style Sharpness=0。

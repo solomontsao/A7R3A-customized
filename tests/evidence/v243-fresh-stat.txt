@@ -1,0 +1,7 @@
+fl4ctl: stat [   31.474763] a7r3_fl4: gen=2 sel=0 mask=f str=10 cat=0 en=11111 app=0,0 byp=590,0 pp=1 bulb=0 staple=0 hits=0,0
+[   31.475986] a7r3_fl4: calls=0,0,590,589,0 (coord,photoA,preview,grid,photoB) gen=0,0,2,2,0
+[   31.476431] a7r3_fl4: pseg=2,2,4,3,4,3,4,4,3
+[   31.476655] a7r3_fl4: detail bits=00002210 level=-7 mode=1 vh=0 bw=2 limit=0 crisp=0 hi=0 ovr=0 sup=1
+[   31.477140] a7r3_fl4: detail raw state=01f90002070000 a=00000000000000 b=00000000000000
+[   31.477543] a7r3_fl4: cs raw state=00 b=00 saved_state=00 saved_b=00 zero_writes=0 reasserts=0 active=0 saved=0 detail_reasserts=0 reassert_fail=0
+rc=0

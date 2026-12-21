@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App v2.4.2）
+# A7R3A 拓展菜单注入器（macOS App v2.4.3）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -76,6 +76,12 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
     `prlctl set "Ubuntu 24.04 ARM64" --device-connect "ILCE-7RM3A"`
   - VM 中：`fuser -k 9999/tcp; cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py`
   - 等待 bridge 启动并 ping 成功后点「检测 VM」。
+
+## v2.4.3 维护修复（2026-12-21）
+
+- **`detail_reassert_fail>=16` 单向 latch**：v2.4.2 中热钩子连续失败达到 16 后永久停止漂移修复，只有重启/重载才能恢复。v2.4.3 在**成功的 detail_apply_state / detail_restore_state / FD_DETAIL SET** 后清零该计数，允许失败恢复后重新启用漂移修复；状态/ABI 与 v2.4.2 相同。
+- **源码默认值对齐**：`fl4_abi.h` 的 `a7r3_lut_detail_default()` 改为 `{-7,1,0,2,0,0,0}`，与 v2.4.2 发布 ko 中 RESET 分支一致；修正后从源码重建得到与 v2.4.2 ko **相同的 SHA-256 `8da261c0…`**（v2.4.3 因 latch 修复而 ko 为 `e0f7a6fc…`）。
+- v2.4.3 的 `.ko` 需冷启动加载；addon 与 v2.4.2 相同（`56d757c3…`）；App 2.4.3/build9。v2.4.2 的 full-source zip 已替换为修正后的源码（运行二进制不变）。
 
 ## LUT 细节 × Creative Style Sharpness 接管（v2.4.2）
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.4.3 — 2026-12-21
+
+### Fixed — 维护版
+- `detail_reassert_fail>=16` 单向 latch：成功 `detail_apply_state` / `detail_restore_state` / `FD_DETAIL SET` 后清零，失败恢复后重新允许漂移修复；上限仍防写风暴。
+- 源码 `fl4_abi.h` 的 `a7r3_lut_detail_default()` 对齐为 `{-7,1,0,2,0,0,0}`；修正源码重建哈希与 v2.4.2 发布 ko 相同（`8da261c0…`）；`fl4.c` 静态 `detail` 初值仍旧（与发布 ko 一致，运行时被 addon SET 0x2210 覆盖）。
+- v2.4.2 full-source zip 已替换为修正后源码（v2.4.2 二进制不变）。
+- 产物：App 2.4.3/build9、addon `56d757c3…`（不变）、ko `e0f7a6fc…`（39,492 B，需冷启动）、probe `1154ae14…`（36,288 B）；payload 不变。
+- 用户真机快速验证 v2.4.3：LUT24 + Limit7 落位 `0x72210`；关闭恢复 `0x2210`/`sel=0`；`reassert_fail=0`。latch 恢复路径未人为制造 16 次失败上机验证。
+
 ## V1.80 DisplayCal · macOS App v2.4.2 — 2026-12-21
 
 ### Fixed — 自定义 LUT 下 Creative Style Sharpness 叠加（“回落到创意外观管线”）

@@ -438,8 +438,10 @@ static int detail_apply_state(const A7r3Detail *d)
      * write.  Only all-zero writes plus a clean CS write are a full success. */
     if (a == 0 || b == 0 || c == 0)
         detail_override_active = 1;
-    if (a == 0 && b == 0 && c == 0 && cs_rc == 0)
+    if (a == 0 && b == 0 && c == 0 && cs_rc == 0) {
+        detail_reassert_fail = 0;   /* a clean apply re-arms drift repair */
         return 0;
+    }
     return -1;
 }
 
@@ -462,6 +464,7 @@ static void detail_restore_state(void)
     if (a == 0 && b == 0 && c == 0) {
         detail_override_active = 0;
         detail_saved_valid = 0;   /* re-baseline next inactive->active transition */
+        detail_reassert_fail = 0; /* clean restore also re-arms drift repair */
     }
 }
 
@@ -1606,6 +1609,8 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
     adjust = next;
     detail = next_detail;
     publish(sel, mask);
+    if (fd == A7R3_LUT_FD_DETAIL && count == A7R3_DETAIL_CMD_SET)
+        detail_reassert_fail = 0;   /* explicit successful SET re-arms repair */
     return 0;
 }
 
