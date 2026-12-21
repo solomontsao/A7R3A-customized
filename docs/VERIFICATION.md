@@ -7,6 +7,18 @@
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
 
+## 0. v2.4.2：CS Sharpness 接管 + PP Detail 漂移回写 + 冷启动 LUT 列表（2026-12-21）
+
+- 问题①：PP=关时创意风格 Sharpness `0x64611D5A`（+3）仍叠加 LUT Detail；用户确认 CS +3 + LUT Detail -7 仍锐、CS=0 后 -7 软/+7 锐。根因：v2.4.1 只写 PP Detail state `0x64611836..3C`/copies，未接管 CS；且 native `0x4074` 整机 apply 会重写 PP state 为旧 stock（`state=00000002070000`、`copyB=01f90002…`、`ovr=1` 过期）。
+- 修复：新 ko 保存/清零 CS state + snapshot B `0x6419F262`（setter `0x63BD24C8`/packer `0x63B72818` 签名门控），关闭恢复 pre-LUT 基线；热钩子回读 PP state/copyB 与 CS，漂移重写（generation/load_busy 校验、读失败不写、上限 16、部分写回滚）；**不触碰** B+0x6E2（实测非 CS 值）。
+- 问题②：冷启动首进 Tab7 时自动扫描过早返回空却置 done，页面缓存 2 项；v2.4.2 改为最多 8 次有界重试，成功才更新 NODE 计数；最终 v2.4.2c 冷启动首进第 3 页=60 项（用户确认）。
+- 验收证据：
+  - `v242-poll-cs-baseline3-v242a.log`：t69 CS state=03 → 选 LUT 后 CS state=00、active=1 saved=1、PP state=01f9…；关闭后 CS state=03 恢复。用户确认 -7 软/+7 锐/关闭 +3 恢复。
+  - `v242-poll-final-v242c.log`：选 LUT 后 PP state 全程 01f9…/切换 Level 时 01f7…/0107…；reasserts=13、detail_reasserts=17、reassert_fail=0；关闭后 active/saved=0、CS 恢复。用户最终确认 A 首次 60 项、B -7 软/+7 锐/关闭 +3 恢复。
+  - `v242-final-stat.txt` = 最终 v2.4.2c 冷启动后 STAT：`detail support=1 cs_support=1`、`cs raw state=00 … zero_writes=51 reasserts=13 … active=0`。
+- 交叉审查：`v242-cs-review` 与 `v242-kernel-review`；后者对最终 19:23 版结论 **acceptable-to-ship，无剩余 P0/P1 blocker**。残余风险：极窄无锁 TOCTOU、sel0 恢复失败不热重试、COPY_A 不纳入（co-tenant）、5 个动态 CS copy-out 未逐一覆盖、CS 激活期冻结/关闭回 pre-LUT 基线、auto-scan 8 次上限、STAT 计数非原子。
+- 未验证：真实 RAW/视频路径、PP=开时 CS 接管行为（PP 开→LUT 旁路保持原样）、重选/取消快照 CS 基线边界；冷启动失败那次原始日志未留存（重启清 /tmp_bt）。
+
 ## 0. v2.4.1：LUT 细节默认值 + 每次切换 LUT 重置（B 方案，2026-12-21）
 
 - 新默认：Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / 高亮细节 0；打包 `0x2210`，raw `01f90002000000`。

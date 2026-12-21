@@ -430,6 +430,7 @@ static volatile unsigned g_mgr_hits;
 static volatile unsigned g_text_hits;
 static unsigned g_last_mlt_hits;
 static int g_tab7_lut_autoscan_done;
+static int g_tab7_lut_autoscan_tries;
 static unsigned g_last_mgr_hits;
 static unsigned g_last_text_hits;
 
@@ -1667,16 +1668,27 @@ static int tab7_mlt_update_hook(void *self)
      * when Tab7 first appears, BEFORE the layout is built, so page 3 sees
      * the full catalog immediately.  (The explicit SD-pack/style scan hooks
      * remain as fallback for a card inserted later.) */
-    if (!g_tab7_lut_autoscan_done && a7r3_lut_is_ready() && a7r3_lut_count() <= 1) {
+    if (!g_tab7_lut_autoscan_done && a7r3_lut_is_ready() && a7r3_lut_count() <= 1 &&
+        g_tab7_lut_autoscan_tries < 8) {
         int cnt;
-        g_tab7_lut_autoscan_done = 1;
+        g_tab7_lut_autoscan_tries++;
+        a7r3_log_hex("SDK_LUT_AUTOSCAN_TRY=", (unsigned long)(unsigned)g_tab7_lut_autoscan_tries);
         cnt = a7r3_lut_rescan_sd_sync();
         format_lut_scan_strings(cnt);
-        if (cnt > 0) {
+        /* v2.4.2: after a cold boot the SD filesystem may not be ready on
+         * the first Tab7 entry.  Do NOT latch done on an empty result:
+         * retry on subsequent MLT updates (bounded) so page 3 does not stay
+         * cached at 2 rows ("关闭 + first look"). */
+        if (cnt > 1 || a7r3_lut_count() > 1) {
+            g_tab7_lut_autoscan_done = 1;
+            a7r3_log_hex("SDK_LUT_AUTOSCAN_OK=", (unsigned long)(unsigned)cnt);
             if (NODE_LUT_SEL->count != a7r3_lut_count())
                 NODE_LUT_SEL->count = a7r3_lut_count();
             if (NODE_LUT_PACK->count != a7r3_lut_pack_count())
                 NODE_LUT_PACK->count = a7r3_lut_pack_count();
+        } else if (g_tab7_lut_autoscan_tries >= 8) {
+            g_tab7_lut_autoscan_done = 1;
+            a7r3_log_hex("SDK_LUT_AUTOSCAN_GIVEUP=", (unsigned long)(unsigned)g_tab7_lut_autoscan_tries);
         }
     }
     T7_MARK(0x37);

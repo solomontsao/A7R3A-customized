@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App v2.4.1）
+# A7R3A 拓展菜单注入器（macOS App v2.4.2）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -77,6 +77,23 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - VM 中：`fuser -k 9999/tcp; cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py`
   - 等待 bridge 启动并 ping 成功后点「检测 VM」。
 
+## LUT 细节 × Creative Style Sharpness 接管（v2.4.2）
+
+- 现象：v2.4.1 在 PP=关（Creative Style）下使用 LUT 时，**Creative Style 锐利度仍叠加**在 LUT Detail 之上：把创意风格锐度调 +3 后，即使 LUT Detail Level=-7，照片仍很锐（“回落到创意风格管线”）。
+- 根因：PP=关时原生照片锐度由 Creative Style Sharpness（state `0x64611D5A` = base+0x6E2，−3…+3）贡献；v2.4.1 只写 PP Detail（`0x64611836..3C`）和两份拷贝，没有接管它。另：native 0x4074 整机设置 apply 会在切换/设 PP 时重写 PP Detail state 为旧默认（`state` 回旧、`copyB` 还新），`ovr=1` 变成过期标志。
+- v2.4.2（`.ko` 更新，需重启相机加载）：
+  - LUT Detail 激活时保存 Creative Style Sharpness state 与活跃 snapshot B（`0x6419F262` = `0x6419F150+0x112`，packer `0x63B72818` 实际读取）基线，**清零**；LUT 关闭/选关闭时恢复进入 LUT 前的基线。激活期间手动改 Creative Style 锐度会被覆盖并在关闭时回到 pre-LUT 基线（override 语义）。
+  - 在 coord / preview gamma / photo gamma 热钩子中回读 PP Detail state、copyB 与 CS state/快照；发现漂移（如 0x4074 重写）就重新 apply；有 generation/load_busy 校验、失败计数上限 16、签名门控与 STAT 回读（`cs raw ... saved ... reasserts ... reassert_fail`）。
+  - 不触碰 B+0x6E2（实测不是 CS 值，曾误清后独立变 `0xf0`）；不声称 COPY_A 相等（co-tenant writer 0x6387DAE4 会覆盖）。
+  - LUT 切换 B 语义、默认 -7/手动/0/Type3/0/0/0 保持不变。
+- 验证：用户确认 CS +3 下 LUT Detail -7 明显变软、+7 明显更锐、关闭 LUT 后 CS +3 恢复；STAT 活跃期 `state=01f90002000000`、CS `state=00`、`active=1 saved=1`、reassert 有界且无失败；关闭后恢复 CS 基线 `03`。完整数值见 `tests/evidence/v242-*` 与 `docs/VERIFICATION.md`。
+
+## 冷启动 LUT 风格列表只有 2 行（v2.4.2 修复）
+
+- v2.4 的自动扫描只执行一次；冷启动后第一次进 Tab7 时 SD 尚未就绪会返回空目录，却把 `done=1`，第 3 页缓存“关闭+第一项”直到退出重进/手动刷新（用户 v2.4.2 测试复现）。
+- v2.4.2：`tab7_mlt_update_hook` 的自动扫描改为有界重试（最多 8 次 MLT update）；只有扫描到 >1 项才置完成并更新 NODE 计数，失败不永久 latch。日志 `SDK_LUT_AUTOSCAN_TRY/OK/GIVEUP`。
+- 用户验收：v2.4.2c 冷启动后首次进第 7 类第 3 页直接 60 项；随后 LUT 切换/默认值/CS 测试正常。
+
 ## LUT 细节默认值（v2.4.1，B 方案）
 
 - 默认七项：**细节等级 -7 / 模式 手动 / V/H 平衡 0 / B/W 平衡 Type3 / 限制 0 / Crispening 0 / 高亮细节 0**（`SDK_LUT_DETAIL=0x2210`）。
@@ -101,7 +118,7 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - 第 2 页：限制（0…7）、Crispening（0…7）、高亮细节（0…4）。
 - 浮窗：主面板第 8 行 **LUT细节**（左右调 Level）；ENTER 进入 7 行详情页；ENTER 提交关闭；详情页 MENU 返回主面板（保留修改），主面板 MENU 整体回滚。
 - 选中 LUT 后，LUT 细节会把七个 PP Detail 字段写入 av-cam 的 PP Detail 状态/消费者副本，并作用于预览与直出 JPEG；关闭 LUT（选「关闭」）时恢复进入前的 PP Detail 状态。真机已确认：预览 Level +7↔-7 锐度明显变化；同参数下两张 JPEG 锐度不同；关闭 LUT 后恢复。
-- 默认（v2.4.1）：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / High-light 0**；每次实际切换 LUT 重置为该组（同 LUT 重选保留手动值）。
-- 与 v2.3/v2.4 的 `a7r3_fl4_r3a.ko`（ABI v3，`4b981e7f…`）匹配；旧 ABI<3 `.ko` 下 LUT 细节不可用（`SDK_LUT_ABI_MISMATCH=3`）。v2.4.1 未改内核模块。
+- 默认（v2.4.1+）：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / High-light 0**；每次实际切换 LUT 重置为该组（同 LUT 重选保留手动值）。v2.4.2 起激活时同时接管/清零 Creative Style Sharpness，避免其叠加。
+- v2.4.2 配对新 `.ko`（ABI3，`8da261c0…`，39,420 B）；旧 v2.3/v2.4.1 `.ko` 无 CS 接管/漂移重写。ABI 仍为 3，但 v2.4.2 需冷启动加载新 ko。
 - 由于是直接状态覆写，使用 LUT 细节期间不要改相机 PP 的 Detail 设置；若改了，重新选一次 LUT/调整 LUT细节 可再覆写。Mode=Auto 时其余六项的自动优化语义尚未逐项验证；需要完整手动效果请用 Mode=Manual。
 - LUT 细节复位：`恢复全部默认` 会同时复位 LUT Detail 并恢复 PP Detail 状态。

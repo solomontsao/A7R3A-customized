@@ -1,5 +1,20 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.4.2 — 2026-12-21
+
+### Fixed — 自定义 LUT 下 Creative Style Sharpness 叠加（“回落到创意外观管线”）
+- 用户实测：PP=关/Creative Style 下，创意风格锐度 +3 时 LUT Detail -7 仍锐；CS 调 0 后 -7 变软/+7 更锐。
+- 根因：PP=关时原生锐度仍由 Creative Style Sharpness state `0x64611D5A`（+0x6E2，−3…+3）贡献；v2.4.1 只写 PP Detail state/copies，未接管 CS。另 native 0x4074 整机 apply 会重写 PP Detail state 为旧 stock（state 旧/copyB 新/`ovr=1` 过期）。
+- 修复（新 `.ko`）：LUT Detail 激活时保存/清零 CS state + 活跃 snapshot B `0x6419F262`，关闭恢复 pre-LUT 基线；coord/preview/photo 热钩子回读 PP `state`+`copyB` 与 CS，漂移重写；新增 `generation`/`load_busy` 校验、A7R3A fw1.00 签名门控、读失败不写、失败上限 16、部分写回滚与 STAT 诊断。移除误清的 B+0x6E2（实测非 CS 值）。
+- 验收（用户）：CS +3 下 LUT Detail -7 明显变软、+7 明显更锐、关闭 LUT 后 +3 恢复；STAT 活跃期 PP state=`01f90002000000`、CS=00、`reassert_fail=0`，关闭恢复 CS=03。v2.4.2a 与最终 v2.4.2c 均通过。
+
+### Fixed — 冷启动后 LUT 风格列表只有 2 行
+- v2.4 自动扫描只执行一次，冷启动首进 Tab7 时 SD 未就绪就把 done 置 1，页面缓存“关闭+第一项”。
+- 改为最多 8 次有界重试，扫描成功（>1 项）才置完成并更新 NODE 计数；日志 `SDK_LUT_AUTOSCAN_TRY/OK/GIVEUP`。最终 v2.4.2c 冷启动首进第 3 页=60 项（用户确认）。
+
+### Version
+- App 2.4.2/build8；addon `56d757c3…`（1,848,516 B）；ko `8da261c0…`（39,420 B，需冷启动）；probe `bcd12592…`（36,216 B）；payload 不变。
+
 ## V1.80 DisplayCal · macOS App v2.4.1 — 2026-12-21
 
 ### Changed — LUT 细节默认值（B 方案）

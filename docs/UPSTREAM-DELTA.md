@@ -53,6 +53,13 @@
 
 
 
+
+## v2.4.2 — Creative Style Sharpness 接管 / PP Detail 漂移重写 / 冷启动 LUT 列表重试（2026-12-21）
+
+- `kmod/fl4/fl4.c`：保存/清零/恢复 CS Sharpness state `0x64611D5A` + snapshot B `0x6419F262`；热钩子 `detail_reassert` 回读 PP state/copyB 与 CS，漂移重写，带 generation/load_busy、签名门控、失败上限 16、部分写回滚；不碰 B+0x6E2，不声称 COPY_A。
+- `local/modules/a7r3_native_tab7.c`：自动扫描最多 8 次有界重试，`cnt>1` 才 done + 更新 NODE 计数；修冷启动 2 行列表。
+- 产物：App 2.4.2/build8；addon `56d757c3…`（1,848,516 B）；ko `8da261c0…`（39,420 B，需冷启动）；probe `bcd12592…`（36,216 B）；payload 不变。证据 `v242-*`。
+
 ## v2.4.1 — LUT 细节默认值与 B 方案切换重置（2026-12-21）
 
 - shallow commit `9ad8294`：`a7r3_lut.c` static 默认为 Level -7(索引0)/Mode Manual(1)/VH0(2)/Type3(2)/Limit 0/Crisp 0/Hi 0；`a7r3_lut_detail_reset()` 同步。

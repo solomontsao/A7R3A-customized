@@ -12,6 +12,9 @@
 - `v24-final-inject.log.gz` / `v24-fl4-after-recover.txt` — 最终版恢复后 `--inject --recover` RC0、fl4 模块与 SDK 就绪输出。
 - `v24-independent-step*.txt` — 独立 live acceptance（审查前构建）：healthy → detach → no-recover error → recover 7.07s → healthy。
 - `v24-inject-after-recover.log.gz` — v2.4 审查前构建：恢复后 `--inject --recover` RC0 与 SDK 日志。
+- `v242-poll-cs-baseline3-v242a.log` — v2.4.2a 真机：CS+3 基线 03 → 选 LUT 后 00 → 关闭恢复 03；PP state 活跃期 01f9；用户确认 -7 软/+7 锐/+3 恢复。
+- `v242-poll-final-v242c.log` — 最终 v2.4.2c 真机：PP state 保持新值、reasserts=13/detail_reasserts=17/reassert_fail=0、关闭恢复基线；用户确认冷启动首进 60 项。
+- `v242-final-inject.log.gz` / `v242-v242a-inject.log.gz` / `v242-final-stat.txt` — v2.4.2 注入与最终 STAT。
 - `v241-b-acceptance-addon.log.gz` / `v241-b-acceptance-stat.txt` — v2.4.1 用户 A→B→A：新默认 0x2210、reset 日志、STAT bits/state/copyB；copyA 异常原样记录。
 - `v241-final-addon.log.gz` / `v241-final-inject.log.gz` / `v241-final-stat.txt` — 最终 addon11c + 旧 ABI3 ko 注入后的初始默认。
 - `v241-rescan-addon.log.gz` / `v241-rescan-stat.txt` — 用户刷新 SD LUT 后细节恢复默认；LUT 界面未关闭（原 UI 显示），随后重选 LUT2。

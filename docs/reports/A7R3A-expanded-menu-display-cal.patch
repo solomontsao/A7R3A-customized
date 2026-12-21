@@ -3752,7 +3752,7 @@ index 470290c..6c5f741 100644
 +
  #endif /* A7R3_LUT_VIEW_FONT_H */
 diff --git a/local/modules/a7r3_native_tab7.c b/local/modules/a7r3_native_tab7.c
-index b0e2f66..b2ae4f1 100644
+index b0e2f66..f4022ef 100644
 --- a/local/modules/a7r3_native_tab7.c
 +++ b/local/modules/a7r3_native_tab7.c
 @@ -11,6 +11,7 @@
@@ -3883,15 +3883,16 @@ index b0e2f66..b2ae4f1 100644
  /* Exact 40-byte A7R3 CmnViewSettingNode layout */
  struct cmn_setting_prop_rec {
      int32_t key;
-@@ -324,6 +429,7 @@ static volatile unsigned g_mlt_hits;
+@@ -324,6 +429,8 @@ static volatile unsigned g_mlt_hits;
  static volatile unsigned g_mgr_hits;
  static volatile unsigned g_text_hits;
  static unsigned g_last_mlt_hits;
 +static int g_tab7_lut_autoscan_done;
++static int g_tab7_lut_autoscan_tries;
  static unsigned g_last_mgr_hits;
  static unsigned g_last_text_hits;
  
-@@ -434,8 +540,23 @@ DECL_SUBMENU_ITEM(g_sub_pbe_root, STR_SYN_PBE_SUB_T, STR_SYN_PBE_SUB_G, PROC_ID_
+@@ -434,8 +541,23 @@ DECL_SUBMENU_ITEM(g_sub_pbe_root, STR_SYN_PBE_SUB_T, STR_SYN_PBE_SUB_G, PROC_ID_
  DECL_TOGGLE_ITEM(g_pbwave, STR_SYN_PBWAVE_T, STR_SYN_PBWAVE_G, PROC_ID_EXT_PB_WAVE)
  
  /* A7R3A: style-3 sub-menu roots (native PAS_MenuListCategorizedItem). */
@@ -3915,7 +3916,7 @@ index b0e2f66..b2ae4f1 100644
  
  DECL_TOGGLE_ITEM(g_p3_lut_pack, STR_SYN_LUT_PACK_T, STR_SYN_LUT_PACK_G, PROC_ID_EXT_LUT_PACK)
  DECL_TOGGLE_ITEM(g_p3_lut_sel,  STR_SYN_LUT_SEL_T,  STR_SYN_LUT_SEL_G,  PROC_ID_EXT_LUT_SELECT)
-@@ -447,6 +568,15 @@ DECL_TOGGLE_ITEM(g_p3_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_
+@@ -447,6 +569,15 @@ DECL_TOGGLE_ITEM(g_p3_lut_sh,   STR_SYN_LUT_SH_T,   STR_SYN_LUT_SH_G,   PROC_ID_
  DECL_TOGGLE_ITEM(g_p3_lut_fade, STR_SYN_LUT_FADE_T, STR_SYN_LUT_FADE_G, PROC_ID_EXT_LUT_FADE)
  DECL_TOGGLE_ITEM(g_p3_lut_scan, STR_SYN_LUT_SCAN_T, STR_SYN_LUT_SCAN_G, PROC_ID_EXT_LUT_RESCAN)
  
@@ -3931,7 +3932,7 @@ index b0e2f66..b2ae4f1 100644
  /* V1.50: live-view LUT sidebar rows (sub-menu page 1) */
  DECL_EXEC_ITEM  (g_lutv_open, STR_SYN_LUTVIEW_OPEN_T, STR_SYN_LUTVIEW_OPEN_G, PROC_ID_EXT_LUTVIEW_OPEN)
  DECL_TOGGLE_ITEM(g_lutv_key,  STR_SYN_LUTVIEW_KEY_T,  STR_SYN_LUTVIEW_KEY_G,  PROC_ID_EXT_LUTVIEW_KEY)
-@@ -504,6 +634,8 @@ DECL_OPT_REC(g_opt_wifi5g_m2, STR_SYN_WIFI5G_CH36,  STR_SYN_WIFI5G_G, 0u, 0u, 2u
+@@ -504,6 +635,8 @@ DECL_OPT_REC(g_opt_wifi5g_m2, STR_SYN_WIFI5G_CH36,  STR_SYN_WIFI5G_G, 0u, 0u, 2u
  DECL_OPT_REC(g_opt_wifi5g_m3, STR_SYN_WIFI5G_CH44,  STR_SYN_WIFI5G_G, 0u, 0u, 3u)
  DECL_OPT_REC(g_opt_wifi5g_m4, STR_SYN_WIFI5G_CH149, STR_SYN_WIFI5G_G, 0u, 0u, 4u)
  DECL_OPT_REC(g_opt_wifi5g_m5, STR_SYN_WIFI5G_CH161, STR_SYN_WIFI5G_G, 0u, 0u, 5u)
@@ -3940,7 +3941,7 @@ index b0e2f66..b2ae4f1 100644
  
  /* V1.80: 相册波形颜色（0=关闭, 1=绿色, 2=白色） */
  DECL_OPT_REC(g_opt_pbwave_m0, STR_SYN_SFX_MODE_OFF,  STR_SYN_PBWAVE_G, 0u, 0u, 0u)
-@@ -580,6 +712,18 @@ static struct cmn_setting_props g_lut_fade_props[10];
+@@ -580,6 +713,18 @@ static struct cmn_setting_props g_lut_fade_props[10];
  static struct cmn_setting_node g_lut_fade_nodes[10];
  static void *g_lut_fade_ptrs[10];
  
@@ -3959,7 +3960,7 @@ index b0e2f66..b2ae4f1 100644
  static struct cmn_setting_node g_opt_nodes_onoff[8];
  static void *g_ev_opt_ptrs[2]    = { &g_opt_nodes_onoff[0], &g_opt_nodes_onoff[1] };
  static void *g_dh_opt_ptrs[2]    = { &g_opt_nodes_onoff[2], &g_opt_nodes_onoff[3] };
-@@ -650,16 +794,37 @@ static void *g_p1_ptrs[6] = {
+@@ -650,16 +795,37 @@ static void *g_p1_ptrs[6] = {
      &g_p1_nodes[3], &g_p1_nodes[4], &g_p1_nodes[5]
  };
  
@@ -4003,7 +4004,7 @@ index b0e2f66..b2ae4f1 100644
  
  /* sub-menu rows: SFX (5) and LUT parameters (4) */
  static struct cmn_setting_node g_sub_sfx_nodes[5];
-@@ -675,9 +840,12 @@ static void *g_sub_lut_ptrs[6] = {
+@@ -675,9 +841,12 @@ static void *g_sub_lut_ptrs[6] = {
      &g_sub_lut_nodes[0], &g_sub_lut_nodes[1], &g_sub_lut_nodes[2],
      &g_sub_lut_nodes[3], &g_sub_lut_nodes[4], &g_sub_lut_nodes[5]
  };
@@ -4018,7 +4019,7 @@ index b0e2f66..b2ae4f1 100644
  static struct cmn_setting_node g_sub_lut_p1_nodes[4];
  static void *g_sub_lut_p1_ptrs[4] = {
      &g_sub_lut_p1_nodes[0], &g_sub_lut_p1_nodes[1],
-@@ -686,6 +854,45 @@ static void *g_sub_lut_p1_ptrs[4] = {
+@@ -686,6 +855,45 @@ static void *g_sub_lut_p1_ptrs[4] = {
  static struct cmn_setting_node g_sub_lut_pages[2];
  static void *g_sub_lut_page_ptrs[2] = { &g_sub_lut_pages[0], &g_sub_lut_pages[1] };
  
@@ -4064,7 +4065,7 @@ index b0e2f66..b2ae4f1 100644
  /* Option tables for the sidebar settings rows. */
  static struct cmn_setting_prop_rec g_lutv_keyopt_recs[7][8];
  static struct cmn_setting_props g_lutv_keyopt_props[7];
-@@ -847,6 +1054,67 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -847,6 +1055,67 @@ static void build_native_tree_nodes(unsigned node_vptr)
                         g_lutv_sideopt_nodes, g_lutv_sideopt_ptrs,
                         2u, STR_SYN_LUTVIEW_SIDE_BASE, STR_SYN_LUTVIEW_SIDE_G);
  
@@ -4132,7 +4133,7 @@ index b0e2f66..b2ae4f1 100644
      /* page 1 */
      zero_node(&g_p1_nodes[0], node_vptr, g_ev_opt_ptrs,     2, &g_p1_ev_props);
      zero_node(&g_p1_nodes[1], node_vptr, g_dh_opt_ptrs,     2, &g_p1_dual_props);
-@@ -868,11 +1136,30 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -868,11 +1137,30 @@ static void build_native_tree_nodes(unsigned node_vptr)
      /* V1.73: read-only version row (no child options) */
      zero_node(&g_p2_nodes[4], node_vptr, NULL, 0, &g_p2_ver_props);
  
@@ -4163,7 +4164,7 @@ index b0e2f66..b2ae4f1 100644
  
      /* sub-menu rows */
      zero_node(&g_sub_sfx_nodes[0], node_vptr, g_sfx_mode_ptrs, 4, &g_p1_sfx_props);
-@@ -890,7 +1177,21 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -890,7 +1178,21 @@ static void build_native_tree_nodes(unsigned node_vptr)
      zero_node(&g_sub_lut_nodes[5], node_vptr, g_lut_fade_ptrs, 10, &g_p3_lut_fade_props);
      zero_node(&g_sub_lut_pages[1], node_vptr, g_sub_lut_ptrs, 6, &g_subpage_props);
  
@@ -4186,7 +4187,7 @@ index b0e2f66..b2ae4f1 100644
      zero_node(&g_lutv_s1_nodes[0], node_vptr, NULL, 0, &g_opt_on_lutv_s1_props);
      zero_node(&g_lutv_s1_nodes[1], node_vptr, NULL, 0, &g_opt_off_lutv_s1_props);
      zero_node(&g_sub_lut_p1_nodes[0], node_vptr, NULL,                  0, &g_lutv_open_props);
-@@ -900,8 +1201,8 @@ static void build_native_tree_nodes(unsigned node_vptr)
+@@ -900,8 +1202,8 @@ static void build_native_tree_nodes(unsigned node_vptr)
      zero_node(&g_sub_lut_pages[0], node_vptr, g_sub_lut_p1_ptrs, 4, &g_subpage_props);
  
      zero_node(&g_page_nodes[0], node_vptr, g_p1_ptrs, 6, &g_page1_props);
@@ -4197,7 +4198,7 @@ index b0e2f66..b2ae4f1 100644
  
      zero_node(&g_tab7_node, node_vptr, g_tab7_page_ptrs, 3, &g_tab7_props);
  }
-@@ -983,6 +1284,15 @@ static void format_lut_scan_strings(int cnt)
+@@ -983,6 +1285,15 @@ static void format_lut_scan_strings(int cnt)
      }
  }
  
@@ -4213,7 +4214,7 @@ index b0e2f66..b2ae4f1 100644
  static const char *lookup_synthetic_utf8(unsigned res_id)
  {
      /* ABI v2: 20 steps, 10%..200% (was 10 entries while the range check and the
-@@ -1021,6 +1331,24 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
+@@ -1021,6 +1332,24 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
          return lut_lvl_labels[res_id - STR_SYN_LUT_LVL_BASE];
      if (res_id >= STR_SYN_LUT_FADE_BASE && res_id < STR_SYN_LUT_FADE_BASE + 10u)
          return lut_fade_labels[res_id - STR_SYN_LUT_FADE_BASE];
@@ -4238,7 +4239,7 @@ index b0e2f66..b2ae4f1 100644
  
      switch (res_id) {
      case STR_SYN_TAB_TITLE:   return "拓展菜单";
-@@ -1189,13 +1517,56 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
+@@ -1189,13 +1518,56 @@ static const char *lookup_synthetic_utf8(unsigned res_id)
      case STR_SYN_PBWAVE_GREEN: return "绿色";
      case STR_SYN_PBWAVE_WHITE: return "白色";
      case STR_SYN_RESET_T:     return "恢复全部默认设置";
@@ -4296,7 +4297,7 @@ index b0e2f66..b2ae4f1 100644
      case STR_SYN_VOL_LOW:     return "低";
      case STR_SYN_VOL_MID:     return "中";
      case STR_SYN_VOL_HIGH:    return "高";
-@@ -1230,9 +1601,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
+@@ -1230,9 +1602,22 @@ static int tab7_popup_open_hook(void *popup, void *open_info, void *node)
          format_scan_strings(cnt);
      }
      if (node == NODE_LUT_PACK) {
@@ -4320,7 +4321,7 @@ index b0e2f66..b2ae4f1 100644
      }
      if (node == NODE_LUT_SEL) {
          if (a7r3_lut_count() <= 1) {
-@@ -1249,7 +1633,7 @@ __attribute__((noinline))
+@@ -1249,7 +1634,7 @@ __attribute__((noinline))
  static void tab7_text_setstr_hook(void *sprite, unsigned res_id)
  {
      T7_MARK(0x36);
@@ -4329,7 +4330,7 @@ index b0e2f66..b2ae4f1 100644
          const char *utf8 = lookup_synthetic_utf8(res_id);
          /* A synthetic id must never reach the firmware as an id: its resource
           * table has no such entry, and indexing it with 0x7f01xxxx jumps into
-@@ -1275,6 +1659,26 @@ __attribute__((noinline))
+@@ -1275,6 +1660,37 @@ __attribute__((noinline))
  static int tab7_mlt_update_hook(void *self)
  {
      int rc;
@@ -4341,22 +4342,33 @@ index b0e2f66..b2ae4f1 100644
 +     * when Tab7 first appears, BEFORE the layout is built, so page 3 sees
 +     * the full catalog immediately.  (The explicit SD-pack/style scan hooks
 +     * remain as fallback for a card inserted later.) */
-+    if (!g_tab7_lut_autoscan_done && a7r3_lut_is_ready() && a7r3_lut_count() <= 1) {
++    if (!g_tab7_lut_autoscan_done && a7r3_lut_is_ready() && a7r3_lut_count() <= 1 &&
++        g_tab7_lut_autoscan_tries < 8) {
 +        int cnt;
-+        g_tab7_lut_autoscan_done = 1;
++        g_tab7_lut_autoscan_tries++;
++        a7r3_log_hex("SDK_LUT_AUTOSCAN_TRY=", (unsigned long)(unsigned)g_tab7_lut_autoscan_tries);
 +        cnt = a7r3_lut_rescan_sd_sync();
 +        format_lut_scan_strings(cnt);
-+        if (cnt > 0) {
++        /* v2.4.2: after a cold boot the SD filesystem may not be ready on
++         * the first Tab7 entry.  Do NOT latch done on an empty result:
++         * retry on subsequent MLT updates (bounded) so page 3 does not stay
++         * cached at 2 rows ("关闭 + first look"). */
++        if (cnt > 1 || a7r3_lut_count() > 1) {
++            g_tab7_lut_autoscan_done = 1;
++            a7r3_log_hex("SDK_LUT_AUTOSCAN_OK=", (unsigned long)(unsigned)cnt);
 +            if (NODE_LUT_SEL->count != a7r3_lut_count())
 +                NODE_LUT_SEL->count = a7r3_lut_count();
 +            if (NODE_LUT_PACK->count != a7r3_lut_pack_count())
 +                NODE_LUT_PACK->count = a7r3_lut_pack_count();
++        } else if (g_tab7_lut_autoscan_tries >= 8) {
++            g_tab7_lut_autoscan_done = 1;
++            a7r3_log_hex("SDK_LUT_AUTOSCAN_GIVEUP=", (unsigned long)(unsigned)g_tab7_lut_autoscan_tries);
 +        }
 +    }
      T7_MARK(0x37);
      rc = g_real_mlt_update(self);
      if (self)
-@@ -1340,11 +1744,22 @@ static int is_lut_proc(int proc_id)
+@@ -1340,11 +1756,22 @@ static int is_lut_proc(int proc_id)
             proc_id == PROC_ID_EXT_LUT_HI || proc_id == PROC_ID_EXT_LUT_SH;
  }
  
@@ -4379,7 +4391,7 @@ index b0e2f66..b2ae4f1 100644
  static void do_reset_all(void);
  
  __attribute__((noinline))
-@@ -1428,6 +1843,27 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
+@@ -1428,6 +1855,27 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
          case PROC_ID_EXT_LUT_FADE:
              *out_val = a7r3_lut_get_fade();
              return 1;
@@ -4407,7 +4419,7 @@ index b0e2f66..b2ae4f1 100644
          case PROC_ID_EXT_LUT_RESCAN:
              *out_val = 0;
              return 1;
-@@ -1443,6 +1879,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
+@@ -1443,6 +1891,30 @@ static int mgr_get_value_hook(void *mgr, int proc_id, int *out_val)
          case PROC_ID_EXT_LUTVIEW_S1:
              *out_val = a7r3_lut_view_get_s1_exit() ? 0 : 1;
              return 1;
@@ -4438,7 +4450,7 @@ index b0e2f66..b2ae4f1 100644
          default:
              *out_val = 0;
              return 1;
-@@ -1543,6 +2003,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
+@@ -1543,6 +2015,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
          case PROC_ID_EXT_LUT_FADE:
              a7r3_lut_set_fade(val);
              return 1;
@@ -4466,7 +4478,7 @@ index b0e2f66..b2ae4f1 100644
          case PROC_ID_EXT_LUT_RESCAN:
              return 1;
          case PROC_ID_EXT_LUTVIEW_OPEN:
-@@ -1556,6 +2037,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
+@@ -1556,6 +2049,27 @@ static int mgr_set_value_hook(void *mgr, int proc_id, int val)
          case PROC_ID_EXT_LUTVIEW_S1:
              a7r3_lut_view_set_s1_exit(val == 0 ? 1 : 0);
              return 1;
@@ -4494,7 +4506,7 @@ index b0e2f66..b2ae4f1 100644
          default:
              return 1;
          }
-@@ -1571,6 +2073,9 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
+@@ -1571,6 +2085,9 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
          return 1;
      if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
          return 1;
@@ -4504,7 +4516,7 @@ index b0e2f66..b2ae4f1 100644
      if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
          return 1;
      if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
-@@ -1579,6 +2084,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
+@@ -1579,6 +2096,11 @@ static int mgr_is_grayout_hook(void *mgr, int proc_id)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -4516,7 +4528,7 @@ index b0e2f66..b2ae4f1 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout(mgr, proc_id);
-@@ -1591,6 +2101,9 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
+@@ -1591,6 +2113,9 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
          return 1;
      if (is_lut_proc(proc_id) && !a7r3_lut_is_ready())
          return 1;
@@ -4526,7 +4538,7 @@ index b0e2f66..b2ae4f1 100644
      if (proc_id == PROC_ID_EXT_PERF_FIX && !a7r3_perf_fix_is_ready())
          return 1;
      if (proc_id == PROC_ID_EXT_STAPLE && !a7r3_staple_track_is_ready())
-@@ -1599,6 +2112,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
+@@ -1599,6 +2124,11 @@ static int mgr_is_grayout_val_hook(void *mgr, int proc_id, int val)
          return 1;
      if (is_lutview_proc(proc_id) && !a7r3_lut_view_is_ready())
          return 1;
@@ -4538,7 +4550,7 @@ index b0e2f66..b2ae4f1 100644
      if (is_ext_proc(proc_id))
          return 0;
      return g_real_is_grayout_val(mgr, proc_id, val);
-@@ -1651,6 +2169,7 @@ static void do_reset_all(void)
+@@ -1651,6 +2181,7 @@ static void do_reset_all(void)
      a7r3_perf_fix_reset();
      a7r3_wifi5g_reset();
      a7r3_pb_wave_set_mode(0);
@@ -4546,7 +4558,7 @@ index b0e2f66..b2ae4f1 100644
      /* V1.50: UI 60 fps is the default state, so "restore all defaults" turns it
       * back on (perf_fix_reset() itself restores the module's stock state). */
      if (a7r3_perf_fix_is_ready())
-@@ -1679,6 +2198,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
+@@ -1679,6 +2210,9 @@ static int mgr_exec_hook(void *mgr, int proc_id)
              a7r3_lut_view_request_open_from_menu();
              a7r3_log_hex("SDK_TAB7_LVOPEN=", 1UL);
              return 1;

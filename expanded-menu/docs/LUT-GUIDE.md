@@ -175,3 +175,7 @@ nolan 的仓库是 **GPL-3.0**，本工程是 MIT。两者互不影响（只是"
 ### 进入 Tab7 自动扫描（v2.4）
 
 v2.4 起在 Tab7 首次显示、页面布局前自动扫描一次 SD LUT（避免原生第3页在空目录时缓存2项）。正常流程：进第7类→第3页→「自定义 LUT 风格」直接显示全部60项；选包后按包过滤。若开机后插卡或点「刷新 SD 卡 LUT 包」时第3页已渲染，退出第7类再进第3页一次即可刷新。
+
+### Creative Style Sharpness 接管（v2.4.2）
+
+PP=关（Creative Style）时，原生创意风格锐度（-3..+3）会继续叠加 LUT Detail。v2.4.2 起在 LUT Detail 激活时保存并清零 Creative Style Sharpness（state + 快照），热钩子回读 PP Detail state/copyB 与 CS 并在 native 重写后恢复 override；关闭 LUT 恢复进入 LUT 前的 CS 基线。**注意：LUT 激活期间改创意风格锐度不会生效，关闭后回 pre-LUT 值**。需 v2.4.2 新 ko。

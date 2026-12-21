@@ -47,6 +47,14 @@
 #define A7CAM_DETAIL_COPY_A   (0x64326D70u + 0x1BEu)
 #define A7CAM_DETAIL_COPY_B   (0x64334BB0u + 0x1BEu)
 
+/* v2.4.2: Creative Style Sharpness (PP=off path) must not add to the LUT
+ * Detail override.  state 0x64611D5A = base+0x6E2; its active snapshot
+ * copy is 0x6419F150+0x112 (reader packer 0x63B72818).  We deliberately do
+ * NOT touch B+0x6E2: live sampling showed that byte is not the CS sharpness
+ * value (it changed to 0xf0 independently), so no blind write there. */
+#define A7CAM_CS_SHARP_STATE  0x64611D5Au
+#define A7CAM_CS_SHARP_SNAP_B 0x6419F262u
+
 #define SITE_COUNT   5u
 
 #define NR_WRITE     4u          /* __NR_write on ARM EABI */
@@ -97,6 +105,18 @@ static uint8_t detail_saved_b[7];
 static int detail_saved_valid;
 static int detail_override_active;
 static int detail_supported;
+/* Creative Style Sharpness neutralization while the LUT Detail override is
+ * active (PP=off / Creative Style path).  Saved/restored with the PP-Detail
+ * baseline; reasserted from the hot hooks because native 0x4074 / 0x403C
+ * writers can apply the user's +3 again after a switch. */
+static uint8_t cs_saved[2];
+static int cs_saved_valid;
+static int cs_supported;
+static int cs_active;
+static uint32_t cs_zero_writes;
+static uint32_t cs_reasserts;
+static uint32_t detail_reasserts;
+static uint32_t detail_reassert_fail;
 
 /* One scaled 5x9x9 grid per published generation (double buffered, indexed by
  * the generation parity) so a hook still copying the previous generation is
@@ -273,6 +293,84 @@ static int detail_read_at(unsigned long addr, uint8_t out[7])
     return (int)fn_probe_kernel_read(out, (const void *)(uintptr_t)addr, 7u);
 }
 
+static int cs_read2(uint8_t out[2])
+{
+    if (!fn_probe_kernel_read)
+        return -1;
+    if (fn_probe_kernel_read(&out[0], (const void *)(uintptr_t)A7CAM_CS_SHARP_STATE, 1u) != 0 ||
+        fn_probe_kernel_read(&out[1], (const void *)(uintptr_t)A7CAM_CS_SHARP_SNAP_B, 1u) != 0)
+        return -1;
+    return 0;
+}
+
+/* Gate the CS neutralizer on exact A7R3A fw1.00 bytes: CS setter 0x63BD24C8
+ * (writes state+0x6E2) and CS packer 0x63B72818 (reads snapshot+0x112). */
+static int cs_probe_support(void)
+{
+    static const unsigned char set_sig[8] = {
+        0x09,0x4a,0x08,0xb5,0x7a,0x44,0x01,0x7a
+    };
+    static const unsigned char pack_sig[8] = {
+        0x0e,0x4b,0x0f,0x4a,0x7b,0x44,0x9b,0x58
+    };
+    unsigned char t[8], v[2];
+    if (!fn_probe_kernel_read || !fn_probe_kernel_write)
+        return 0;
+    if (fn_probe_kernel_read(t, (const void *)(uintptr_t)0x63bd24c8u, 8u) != 0 ||
+        !bytes_equal(t, set_sig, 8u))
+        return 0;
+    if (fn_probe_kernel_read(t, (const void *)(uintptr_t)0x63b72818u, 8u) != 0 ||
+        !bytes_equal(t, pack_sig, 8u))
+        return 0;
+    return cs_read2(v) == 0;
+}
+
+static int cs_save_baseline(void)
+{
+    if (!cs_supported)
+        return 0;
+    if (cs_read2(cs_saved) != 0) {
+        cs_saved_valid = 0;
+        return -1;
+    }
+    cs_saved_valid = 1;
+    return 0;
+}
+
+static int cs_zero_apply(void)
+{
+    uint8_t z[2] = { 0, 0 };
+    int a, b;
+    if (!cs_supported || !cs_saved_valid || !fn_probe_kernel_write)
+        return -1;
+    a = safe_write((void *)(uintptr_t)A7CAM_CS_SHARP_STATE, &z[0], 1u);
+    b = safe_write((void *)(uintptr_t)A7CAM_CS_SHARP_SNAP_B, &z[1], 1u);
+    dmb_ish();
+    /* Even a partial write must be restorable: mark active when either byte
+     * was changed; the reassert loop retries the missing channel. */
+    if (a == 0 || b == 0)
+        cs_active = 1;
+    if (a == 0 && b == 0) {
+        cs_zero_writes++;
+        return 0;
+    }
+    return -1;
+}
+
+static void cs_restore(void)
+{
+    int a, b;
+    if (!cs_active || !cs_saved_valid)
+        return;
+    a = safe_write((void *)(uintptr_t)A7CAM_CS_SHARP_STATE, &cs_saved[0], 1u);
+    b = safe_write((void *)(uintptr_t)A7CAM_CS_SHARP_SNAP_B, &cs_saved[1], 1u);
+    dmb_ish();
+    if (a == 0 && b == 0) {
+        cs_active = 0;
+        cs_saved_valid = 0;
+    }
+}
+
 /* Gate the fixed A7R3A fw1.00 addresses: writer and the two candidates must
  * still have their known leading bytes, and the state/copies must be readable.
  * This keeps a partial-hook / other-firmware av-cam from receiving raw state
@@ -312,7 +410,7 @@ static int detail_probe_support(void)
 static int detail_apply_state(const A7r3Detail *d)
 {
     uint8_t bytes[7];
-    int a, b, c;
+    int a, b, c, cs_rc;
 
     if (!detail_supported || !fn_probe_kernel_write)
         return -1;
@@ -325,14 +423,23 @@ static int detail_apply_state(const A7r3Detail *d)
             return -1;
         }
         detail_saved_valid = 1;
+        if (!cs_saved_valid)
+            (void)cs_save_baseline();
     }
     a = safe_write((void *)(uintptr_t)A7CAM_DETAIL_STATE, bytes, 7u);
     b = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_A, bytes, 7u);
     c = safe_write((void *)(uintptr_t)A7CAM_DETAIL_COPY_B, bytes, 7u);
-    if (a == 0 && b == 0 && c == 0) {
+    /* Neutralize the PP=off Creative-Style sharpness so it cannot add to
+     * (or hide) the LUT Detail override.  This is independent of the PP
+     * Detail write result. */
+    cs_rc = (cs_supported && cs_saved_valid) ? cs_zero_apply() : 0;
+    /* If ANY protected detail channel changed, mark active so sel=0 / error
+     * rollback restores the saved baseline instead of forgetting a partial
+     * write.  Only all-zero writes plus a clean CS write are a full success. */
+    if (a == 0 || b == 0 || c == 0)
         detail_override_active = 1;
+    if (a == 0 && b == 0 && c == 0 && cs_rc == 0)
         return 0;
-    }
     return -1;
 }
 
@@ -340,6 +447,9 @@ static void detail_restore_state(void)
 {
     int a, b, c;
 
+    if (!detail_override_active && !cs_active)
+        return;
+    cs_restore();
     if (!detail_override_active)
         return;
     if (!detail_saved_valid) {
@@ -353,6 +463,68 @@ static void detail_restore_state(void)
         detail_override_active = 0;
         detail_saved_valid = 0;   /* re-baseline next inactive->active transition */
     }
+}
+
+/* v2.4.2: cheap drift repair.  Native whole-settings applies (0x4074 ->
+ * 0x63DC0E6A -> 0x403C / 0x4066) can overwrite the PP-Detail state and
+ * Creative-Style sharpness after our one-shot write.  Read both, and if any
+ * required channel differs, re-apply the active override.  Called from the
+ * coordinate and gamma hot hooks (see below). */
+static void detail_reassert(uint32_t observed_gen)
+{
+    uint8_t want[7], cur[7], cs[2];
+    int pp_drift = 0, cs_drift = 0, read_bad = 0;
+    int rc;
+
+    if (load_busy || generation != observed_gen)
+        return;
+    if (detail_reassert_fail >= 16u)
+        return;
+    if (detail_override_active && cs_supported && !cs_saved_valid)
+        (void)cs_save_baseline();
+    if (!detail_override_active && !(cs_supported && cs_saved_valid))
+        return;
+    if (detail_override_active) {
+        detail_pack_state(&detail, want);
+        if (detail_read_at(A7CAM_DETAIL_STATE, cur) != 0)
+            read_bad = 1;
+        else if (!bytes_equal(cur, want, 7u))
+            pp_drift = 1;
+        if (detail_read_at(A7CAM_DETAIL_COPY_B, cur) != 0)
+            read_bad = 1;
+        else if (!bytes_equal(cur, want, 7u))
+            pp_drift = 1;
+    }
+    if (cs_supported && cs_saved_valid) {
+        if (cs_read2(cs) != 0)
+            read_bad = 1;
+        else if (cs[0] || cs[1])
+            cs_drift = 1;
+    }
+    /* Never turn a read failure into a write storm: skip this tick and let
+     * the next hot-hook invocation retry the read. */
+    if (read_bad)
+        return;
+    if (!pp_drift && !cs_drift)
+        return;
+    if (load_busy || generation != observed_gen)
+        return;
+    if (detail_override_active) {
+        rc = detail_apply_state(&detail);
+        detail_reasserts++;
+        if (rc == 0)
+            detail_reassert_fail = 0;
+        else
+            detail_reassert_fail++;
+    } else if (cs_drift) {
+        rc = cs_zero_apply();
+        if (rc == 0)
+            detail_reassert_fail = 0;
+        else
+            detail_reassert_fail++;
+    }
+    if (cs_drift)
+        cs_reasserts++;
 }
 
 /* ------------------------------------------------------------------ */
@@ -550,6 +722,11 @@ void fl4_coord_apply(uint32_t c, uint32_t b)
     if (!b)
         return;
     fl4_read_snapshot(&live);
+    {
+        static unsigned reassert_tick;
+        if (live.sel && ((++reassert_tick & 1u) == 0u))
+            detail_reassert(live.generation);
+    }
     hook_calls[A7R3_HOOK_COORD]++;
     hook_hits[A7R3_HOOK_COORD] = live.generation;
     mask = live.mask;
@@ -691,6 +868,11 @@ static void gamma_copy(uint32_t *dest, const uint32_t *native, int is_photo, int
     }
 
     fl4_read_snapshot(&live);
+    if (live.sel) {
+        static unsigned gamma_tick;
+        if (is_photo || ((++gamma_tick & 15u) == 0u))
+            detail_reassert(live.generation);
+    }
     hook_calls[hook]++;
     hook_hits[hook] = live.generation;
 
@@ -1403,6 +1585,15 @@ static long control(unsigned int fd, const void *buf, unsigned long count)
                        ca[0],ca[1],ca[2],ca[3],ca[4],ca[5],ca[6],
                        cb[0],cb[1],cb[2],cb[3],cb[4],cb[5],cb[6]);
         }
+        {
+            uint8_t cs[2];
+            if (cs_supported && cs_read2(cs) == 0)
+                printk("a7r3_fl4: cs raw state=%02x b=%02x saved_state=%02x saved_b=%02x zero_writes=%u reasserts=%u active=%d saved=%d detail_reasserts=%u reassert_fail=%u\n",
+                       cs[0],cs[1],cs_saved[0],cs_saved[1],cs_zero_writes,cs_reasserts,
+                       cs_active,cs_saved_valid,detail_reasserts,detail_reassert_fail);
+            else
+                printk("a7r3_fl4: cs unsupported support=%d active=%d\n", cs_supported, cs_active);
+        }
         return 0;
     default:
         return -22;
@@ -1484,7 +1675,8 @@ int init_module(void)
     fn_probe_kernel_write = (void *)kallsyms_lookup_name("probe_kernel_write");
     fn_probe_kernel_read = (void *)kallsyms_lookup_name("probe_kernel_read");
     detail_supported = detail_probe_support();
-    printk("a7r3_fl4: detail support=%d\n", detail_supported);
+    cs_supported = cs_probe_support();
+    printk("a7r3_fl4: detail support=%d cs_support=%d\n", detail_supported, cs_supported);
     fn_capable    = (void *)kallsyms_lookup_name("capable");
     syscall_table = (uint32_t *)kallsyms_lookup_name("sys_call_table");
     if (!fn_capable || !fn_copy_from_user || !syscall_table || !syscall_table[NR_WRITE])
