@@ -98,7 +98,7 @@ static uint32_t staging_count;
 static uint32_t staged_n;
 static uint8_t staged_seen[A7R3_LUT_MAX_DYN_LOOKS];
 static A7r3LookAdjust adjust = { 0, 0, 0, 0, 0, 10 };
-static A7r3Detail detail = { 0, 0, 0, 2, 7, 0, 0 };
+static A7r3Detail detail = { -7, 0, 0, 0, 0, 0, 0 };
 static uint8_t detail_saved_state[7];
 static uint8_t detail_saved_a[7];
 static uint8_t detail_saved_b[7];

@@ -15,6 +15,8 @@
 - `v242-poll-cs-baseline3-v242a.log` — v2.4.2a 真机：CS+3 基线 03 → 选 LUT 后 00 → 关闭恢复 03；PP state 活跃期 01f9；用户确认 -7 软/+7 锐/+3 恢复。
 - `v242-poll-final-v242c.log` — 最终 v2.4.2c 真机：PP state 保持新值、reasserts=13/detail_reasserts=17/reassert_fail=0、关闭恢复基线；用户确认冷启动首进 60 项。
 - `v242-final-inject.log.gz` / `v242-v242a-inject.log.gz` / `v242-final-stat.txt` — v2.4.2 注入与最终 STAT。
+- `v244-default-switch-poll.log` — v2.4.4 默认值/切换重置轮询（LUT24 `00000200/00f90000000000`、Mode手动/Type3/Level+7、LUT25 回新默认）。
+- `v244-final-stat.txt` / `v244-inject.log.gz` — v2.4.4 注入与验收 STAT。
 - `v243-fresh-stat.txt` / `v243-quick-check.log.gz` / `v243-inject.log.gz` — v2.4.3 快速验收：LUT24 + Limit7 `0x72210`、关闭恢复 `0x2210`/sel0、reassert_fail=0。
 - `v242-fields-poll-landing-effects.log` — 六字段落位轮询（Mode/VH/BW/Limit/Level 与效果切换；400 活跃样本 state==copyB）。
 - `v242-fields-poll-crisp-hi.log` — Crisp7/Hi4 独立补测轮询。

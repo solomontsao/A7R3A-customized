@@ -263,6 +263,6 @@ coord 钩子做 `rel × stock`；绝对矩阵（`flags=0`）走的还是原来�
 
 ### v2.4.1 LUT Detail defaults（B 方案）
 
-- 默认七项（addon 状态）：Level -7 / Mode Manual / VH0 / BW Type3 / Limit 0 / Crisp 0 / Hi 0 → `0x2210`，raw `01f90002000000`。
+- 默认七项（v2.4.4 addon/kernel 状态）：Level -7 / Mode Auto / VH0 / BW Type1 / Limit 0 / Crisp 0 / Hi 0 → `0x200`，raw `00f90000000000`（v2.4.3 及更早为 `0x2210` / `01f90002000000`，历史）。
 - addon install 与每次实际 LUT switch（`a7r3_lut_select` 检测 g 改变）显式 `FD_DETAIL SET`；同 LUT 重选不 reset；切包/重扫清选中也 reset。
 - `.ko` 未改（ABI3 4b981e7f…）；不依赖 kernel static default。copyA 会被 av-cam writer 覆盖，state/copyB 为有效回读；不声称三份相等。

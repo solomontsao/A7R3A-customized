@@ -156,15 +156,15 @@ WEAK int  a7r3_wifi5g_get_enabled(void) { return 0; }
 WEAK void a7r3_wifi5g_set_enabled(int on) { (void)on; }
 WEAK void a7r3_wifi5g_reset(void) {}
 
-WEAK int  a7r3_lut_detail_get_level(void) { return 7; }
+WEAK int  a7r3_lut_detail_get_level(void) { return 0; }
 WEAK void a7r3_lut_detail_set_level(int idx) { (void)idx; }
 WEAK int  a7r3_lut_detail_get_mode(void) { return 0; }
 WEAK void a7r3_lut_detail_set_mode(int idx) { (void)idx; }
 WEAK int  a7r3_lut_detail_get_vh(void) { return 2; }
 WEAK void a7r3_lut_detail_set_vh(int idx) { (void)idx; }
-WEAK int  a7r3_lut_detail_get_bw(void) { return 2; }
+WEAK int  a7r3_lut_detail_get_bw(void) { return 0; }
 WEAK void a7r3_lut_detail_set_bw(int idx) { (void)idx; }
-WEAK int  a7r3_lut_detail_get_limit(void) { return 7; }
+WEAK int  a7r3_lut_detail_get_limit(void) { return 0; }
 WEAK void a7r3_lut_detail_set_limit(int idx) { (void)idx; }
 WEAK int  a7r3_lut_detail_get_crisp(void) { return 0; }
 WEAK void a7r3_lut_detail_set_crisp(int idx) { (void)idx; }

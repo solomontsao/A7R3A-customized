@@ -1,5 +1,15 @@
 # Changelog
 
+## V1.80 DisplayCal · macOS App v2.4.4 — 2026-12-23
+
+### Changed — LUT 细节默认值
+- 新默认：**Level -7 / Mode Auto / V/H 0 / B/W Type1 / Limit 0 / Crispening 0 / Highlight 0**；bits **`0x00000200`**；state/copyB **`00f90000000000`**；UI 索引 `(0,0,2,0,0,0,0)`。
+- B 语义不变：每次**实际切换 LUT** 重置为新默认；同 LUT 重选保留手动值；切包变 Off/重扫/关闭/install/reset 同样 reset。
+- 同步 5 个默认位置：addon static + reset、weak getter stubs、kernel `fl4_abi.h` default、kernel `fl4.c` static detail。
+- 新 `.ko` `bd551cf2…`（39,492 B，需冷启动）；addon `0d4d8d40…`（1,848,492 B）；probe `28051bf8…`；App 2.4.4/build10；app zip `ee2bf160…`（134,712,823 B）。
+- 验收：用户确认 LUT24 默认显示 **-7/自动/0/Type1/0/0/0**；改非默认（手动/Type3/+7）切 LUT25 回新默认、切回 LUT24 仍新默认。STAT：LUT24 `bits=00000200` state=`00f90000000000`；手动 `00000210`→`01f90000000000`；Type3 `00002210`→`01f90002000000`；Level+7 `0000221e`→`01070002000000`；LUT25 回 `00000200`→`00f90000000000`。
+- 注意：Mode=Auto 下的画面 A/B 未重测（旧 -7 软/+7 锐证据是 Manual）；本版验收为默认显示/落位/切换重置/CS 接管仍启用。
+
 ## V1.80 DisplayCal · macOS App v2.4.3 — 2026-12-21
 
 ### Fixed — 维护版

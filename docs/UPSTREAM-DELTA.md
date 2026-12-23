@@ -55,6 +55,14 @@
 
 
 
+
+## v2.4.4 — LUT 细节默认值更新（2026-12-23）
+
+- `local/modules/a7r3_lut.c`：static 初值/reset → Level -7 / Mode Auto / VH0 / BW Type1 / Limit0 / Crisp0 / Hi0（bits `0x200`，raw `00f90000000000`）；B 语义 call sites 未变。
+- `local/a7r3a_stubs.c`：weak getter 默认索引 level 0 / bw0 / limit0。
+- `kmod/fl4/fl4.c` static `detail` 与 `fl4_abi.h` default → `{-7,0,0,0,0,0,0}`。
+- 产物：App 2.4.4/build10；addon `0d4d8d40…`（1,848,492 B）；ko `bd551cf2…`（39,492 B，需冷启动）；probe `28051bf8…`（36,288 B）；payload 不变。证据 `v244-*`。
+
 ## v2.4.3 — 维护（2026-12-21）
 
 - `fl4.c`：成功 apply/restore/FD_DETAIL SET 后清零 `detail_reassert_fail`，修 16 次失败单向 latch。

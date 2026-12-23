@@ -96,7 +96,7 @@ static inline A7r3Detail a7r3_lut_unpack_detail(uint32_t bits)
 
 static inline A7r3Detail a7r3_lut_detail_default(void)
 {
-    A7r3Detail d = { -7, 1, 0, 2, 0, 0, 0 };
+    A7r3Detail d = { -7, 0, 0, 0, 0, 0, 0 };
     return d;
 }
 

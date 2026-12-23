@@ -7,6 +7,16 @@
 
 > 结果按“用户可见验收 + 日志”记录。未经复测的项明确标为未验证，不代表代码缺失。
 
+## 0. v2.4.4 LUT 细节新默认值（2026-12-23）
+
+- 新默认：**Level -7 / Mode Auto / VH0 / B/W Type1 / Limit0 / Crisp0 / Hi0**；packed `0x00000200`；raw state/copyB `00f90000000000`；UI idx `(0,0,2,0,0,0,0)`。旧 `0x2210` 废止。
+- 修改：addon static/reset（a7r3_lut.c）、weak getter stubs（a7r3a_stubs.c）、kernel `a7r3_lut_detail_default()`（fl4_abi.h）、kernel static `detail`（fl4.c）。B 语义 call sites 未改。
+- 用户验收：LUT24 首次七项显示 **-7/自动/0/Type1/0/0/0**；改非默认（Mode 手动 / B/W Type3 / Level+7）后切到 LUT25，全部回新默认；切回 LUT24 仍为新默认。
+- 轮询证据（`tests/evidence/v244-default-switch-poll.log`）：sel=0 `bits=00000200` raw native `00000002070000` ovr0；LUT24 `bits=00000200` `state=a=b=00f90000000000` ovr1 cs active1；Mode手动 `00000210`→`01f90000000000`；Type3 `00002210`→`01f90002000000`；Level+7 `0000221e`→`01070002000000`；LUT25 `00000200`→`00f90000000000`；最终 STAT `gen=11 sel=25 bits=00000200 state=a=b=00f90000000000 ovr=1 cs active=1 saved=1 reassert_fail=0`。
+- 未捕获 LUT25→LUT24 的返回段（用户确认通过；随后相机重启清日志）；A→B 重置已由 24→25 证明。`reassert_fail` 全程 0。
+- **未重新做 Mode=Auto 下画面 A/B**：旧 Level -7↔+7 / CS+3 证据来自 Mode=Manual；Auto 自动优化语义未再验证；本版只确认默认/落位/切换重置/CS 接管启用。
+- 交叉审查：`v244-default-change-audit` 2 个只读 agent；发现 weak stubs 旧默认（已修）、Mirror/patch/docs/probe 待同步（本轮已处理）；确认 bits/state 公式与 5 个默认位置。参考 `a7r3/work/r3a-inject/` 相关记录（如有）。
+
 ## 0. v2.4.3 维护版（2026-12-21）
 
 - 修复 `detail_reassert_fail>=16` 单向 latch：成功 apply/restore/SET 后清零；状态/ABI/CS 语义同 v2.4.2。

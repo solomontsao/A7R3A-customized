@@ -106,5 +106,5 @@ LUT：`SDK_LUT_PACKNUM=0x6`、`SDK_LUT_LOADED=0x3ce24b9a`。
 
 - 第 7 类第 3 页末尾 → **LUT细节**（独立二级菜单）：第 1 页 细节等级/Mode/V/H/B/W；第 2 页 限制/Crispening/高亮细节。
 - 长按 Fn 浮窗 → 第 8 行「LUT细节」→ 左右 Level，ENTER 进入完整 7 行；ENTER 提交，MENU 返回/回滚。
-- 默认（v2.4.1+）：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / 高亮细节 0**；每次实际切换 LUT 重置（同 LUT 重选保留手动值）。v2.4.2 起激活时同时保存/清零 Creative Style Sharpness，关闭恢复 pre-LUT 基线（激活期间改 CS 不生效）。选中 LUT 后生效（预览 + JPEG）；选「关闭」恢复原 PP Detail。
+- 默认（**v2.4.4**）：**Level -7 / Mode 自动 Auto / V/H 0 / B/W Type1 / Limit 0 / Crispening 0 / 高亮细节 0**（`0x200` / `00f90000000000`）；每次实际切换 LUT 重置（同 LUT 重选保留手动值）。v2.4.2 起激活时同时保存/清零 Creative Style Sharpness，关闭恢复 pre-LUT 基线（激活期间改 CS 不生效）。选中 LUT 后生效（预览 + JPEG）；选「关闭」恢复原 PP Detail。
 - 若改过相机 PP Detail 或切换 PP，重新选一次 LUT 或重新调 LUT细节 可重新覆写；新 `.ko` ABI 3 必须与 v2.3 `.so` 成对。

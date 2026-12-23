@@ -2,8 +2,8 @@
 
 ## 现有构建产物
 
-- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.4.3，1,848,516 B，sha256 `56d757c3…6f06`）。
-- `dist/a7r3_fl4_r3a.ko`：内核模块（v2.4.3，ABI 3，39,492 B，sha256 `e0f7a6fc…42b8`；需冷启动）；`expanded-menu/dist/a7r3_fl4_r3a_probe.ko` 31,132 B。
+- `dist/addon_lut.so`：最终 ARM32 `.so`（v2.4.4，1,848,492 B，sha256 `0d4d8d40…cb6c`）。
+- `dist/a7r3_fl4_r3a.ko`：内核模块（v2.4.4，ABI 3，39,492 B，sha256 `bd551cf2…abcd`；需冷启动）；`expanded-menu/dist/a7r3_fl4_r3a_probe.ko` 31,132 B。
 - `dist/dual_hud_payload.bin`：双显 runtime payload（2,392 B，sha256 `9f32…`）；`.so` 已内嵌同一份 fallback。
 
 ## 源码结构

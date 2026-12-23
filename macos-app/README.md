@@ -1,4 +1,4 @@
-# A7R3A 拓展菜单注入器（macOS App v2.4.3）
+# A7R3A 拓展菜单注入器（macOS App v2.4.4）
 
 适用：Sony ILCE-7RM3A（A7R3A），固件 fw 1.00 / build 37161_01.2021032401。
 纯 RAM：不写 Flash / Backup；相机断电后全部恢复。
@@ -77,6 +77,17 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - VM 中：`fuser -k 9999/tcp; cd /tmp/vmbridge && /usr/bin/python3 -u r3a_rpc_bridge.py`
   - 等待 bridge 启动并 ping 成功后点「检测 VM」。
 
+## v2.4.4 LUT 细节默认值更新（2026-12-23）
+
+- 新默认七项：**细节等级 -7 / 模式 自动 Auto / V/H 平衡 0 / B/W 平衡 Type1 / 限制 0 / Crispening 0 / 高亮细节 0**。
+  - 打包 bits：**`0x00000200`**；state/copyB 7B（Mode,Level,VH,BW,Limit,Crisp,Hi）：**`00 f9 00 00 00 00 00`**；UI 索引 `(level0, mode0, vh2, bw0, limit0, crisp0, hi0)`。
+  - 旧默认 `0x00002210`（手动/Type3）废止。
+- **B 语义不变**：每次**实际切换 LUT** 都重置为新默认（A→B、B→A、关闭后再选、切包变 Off、刷新 SD LUT 清选中、install/reset-all）；选当前同一个 LUT 再次确认不算切换，保留手动值。
+- 改动：`a7r3_lut.c` static 初值 + `a7r3_lut_detail_reset()`；`fl4_abi.h` `a7r3_lut_detail_default()`；`fl4.c` 静态 `detail` 初值；`a7r3a_stubs.c` weak getter 默认索引；重新构建 `.so` 与 `.ko`。CS Sharpness 接管/PP Detail 漂移重写/自动扫描重试/latch 清零逻辑沿用 v2.4.2/v2.4.3。
+- 验收：用户确认 LUT24 首次显示 **-7/自动/0/Type1/0/0/0**；改成 Mode 手动 / B/W Type3 / Level +7 后切到 LUT25 全部回新默认，切回 LUT24 仍为新默认。STAT：LUT24 `bits=00000200` → `state=copyA=copyB=00f90000000000`（`ovr=1`）；Mode 手动 `00000210`→`01f90000000000`；B/W Type3 `00002210`→`01f90002000000`；Level+7 `0000221e`→`01070002000000`；切 LUT25 回 `00000200`→`00f90000000000`。
+- 注意：本轮只验证**默认值/落位/切换重置/CS 接管仍启用**；**Mode=Auto 下的画面语义与旧版 Level/CS A/B（当时 Mode=Manual）不能直接等同**，若要重新确认 Auto 下效果请另做 A/B。
+- 新 `.ko`（`bd551cf2…`，39,492 B）需冷启动；App 2.4.4/build10；addon `0d4d8d40…`（1,848,492 B）；probe `28051bf8…`（36,288 B）。
+
 ## v2.4.3 维护修复（2026-12-21）
 
 - **`detail_reassert_fail>=16` 单向 latch**：v2.4.2 中热钩子连续失败达到 16 后永久停止漂移修复，只有重启/重载才能恢复。v2.4.3 在**成功的 detail_apply_state / detail_restore_state / FD_DETAIL SET** 后清零该计数，允许失败恢复后重新启用漂移修复；状态/ABI 与 v2.4.2 相同。
@@ -91,7 +102,7 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - LUT Detail 激活时保存 Creative Style Sharpness state 与活跃 snapshot B（`0x6419F262` = `0x6419F150+0x112`，packer `0x63B72818` 实际读取）基线，**清零**；LUT 关闭/选关闭时恢复进入 LUT 前的基线。激活期间手动改 Creative Style 锐度会被覆盖并在关闭时回到 pre-LUT 基线（override 语义）。
   - 在 coord / preview gamma / photo gamma 热钩子中回读 PP Detail state、copyB 与 CS state/快照；发现漂移（如 0x4074 重写）就重新 apply；有 generation/load_busy 校验、失败计数上限 16、签名门控与 STAT 回读（`cs raw ... saved ... reasserts ... reassert_fail`）。
   - 不触碰 B+0x6E2（实测不是 CS 值，曾误清后独立变 `0xf0`）；不声称 COPY_A 相等（co-tenant writer 0x6387DAE4 会覆盖）。
-  - LUT 切换 B 语义、默认 -7/手动/0/Type3/0/0/0 保持不变。
+  - LUT 切换 B 语义保持不变；默认值已在 **v2.4.4** 更新为 -7/自动/0/Type1/0/0/0（本段为 v2.4.2 历史）。
 - 验证：用户确认 CS +3 下 LUT Detail -7 明显变软、+7 明显更锐、关闭 LUT 后 CS +3 恢复；STAT 活跃期 `state=01f90002000000`、CS `state=00`、`active=1 saved=1`、reassert 有界且无失败；关闭后恢复 CS 基线 `03`。完整数值见 `tests/evidence/v242-*` 与 `docs/VERIFICATION.md`。
 
 ## 冷启动 LUT 风格列表只有 2 行（v2.4.2 修复）
@@ -100,7 +111,7 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
 - v2.4.2：`tab7_mlt_update_hook` 的自动扫描改为有界重试（最多 8 次 MLT update）；只有扫描到 >1 项才置完成并更新 NODE 计数，失败不永久 latch。日志 `SDK_LUT_AUTOSCAN_TRY/OK/GIVEUP`。
 - 用户验收：v2.4.2c 冷启动后首次进第 7 类第 3 页直接 60 项；随后 LUT 切换/默认值/CS 测试正常。
 
-## LUT 细节默认值（v2.4.1，B 方案）
+## LUT 细节默认值（v2.4.1，B 方案；v2.4.4 已更新为 -7/自动/0/Type1/0/0/0）
 
 - 默认七项：**细节等级 -7 / 模式 手动 / V/H 平衡 0 / B/W 平衡 Type3 / 限制 0 / Crispening 0 / 高亮细节 0**（`SDK_LUT_DETAIL=0x2210`）。
 - **每次实际切换 LUT 都重置**为这组默认值（A→B、B→A、关闭后再选、切包后当前 LUT 变 Off 等）；手动调整只保留到下一次实际切换。
@@ -124,7 +135,7 @@ v2.4 改动（只改 macOS App；`.so` / `.ko` 与 v2.3 相同）：
   - 第 2 页：限制（0…7）、Crispening（0…7）、高亮细节（0…4）。
 - 浮窗：主面板第 8 行 **LUT细节**（左右调 Level）；ENTER 进入 7 行详情页；ENTER 提交关闭；详情页 MENU 返回主面板（保留修改），主面板 MENU 整体回滚。
 - 选中 LUT 后，LUT 细节会把七个 PP Detail 字段写入 av-cam 的 PP Detail 状态/消费者副本，并作用于预览与直出 JPEG；关闭 LUT（选「关闭」）时恢复进入前的 PP Detail 状态。真机已确认：预览 Level +7↔-7 锐度明显变化；同参数下两张 JPEG 锐度不同；关闭 LUT 后恢复。
-- 默认（v2.4.1+）：**Level -7 / Mode 手动 / V/H 0 / B/W Type3 / Limit 0 / Crispening 0 / High-light 0**；每次实际切换 LUT 重置为该组（同 LUT 重选保留手动值）。v2.4.2 起激活时同时接管/清零 Creative Style Sharpness，避免其叠加。
-- v2.4.2 配对新 `.ko`（ABI3，`8da261c0…`，39,420 B）；旧 v2.3/v2.4.1 `.ko` 无 CS 接管/漂移重写。ABI 仍为 3，但 v2.4.2 需冷启动加载新 ko。
+- 默认（**v2.4.4**）：**Level -7 / Mode Auto / V/H 0 / B/W Type1 / Limit 0 / Crispening 0 / High-light 0**（`0x200` / `00f90000000000`）；每次实际切换 LUT 重置为该组（同 LUT 重选保留手动值）。v2.4.2 起激活时同时接管/清零 Creative Style Sharpness，避免其叠加。
+- 当前配对新 `.ko`（ABI3，**v2.4.4 `bd551cf2…`，39,492 B**；需冷启动）；旧 v2.3/v2.4.1 `.ko` 无 CS 接管/漂移重写，v2.4.2/v2.4.3 ko 无新默认值。
 - 由于是直接状态覆写，使用 LUT 细节期间不要改相机 PP 的 Detail 设置；若改了，重新选一次 LUT/调整 LUT细节 可再覆写。Mode=Auto 时其余六项的自动优化语义尚未逐项验证；需要完整手动效果请用 Mode=Manual。
 - LUT 细节复位：`恢复全部默认` 会同时复位 LUT Detail 并恢复 PP Detail 状态。

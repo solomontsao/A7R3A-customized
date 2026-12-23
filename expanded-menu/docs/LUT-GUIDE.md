@@ -168,7 +168,7 @@ nolan 的仓库是 **GPL-3.0**，本工程是 MIT。两者互不影响（只是"
 
 - 原生：第 7 类第 3 页末尾 → **LUT细节**（第 1 页 4 项：细节等级 -7..+7、模式 自动/手动、V/H 平衡 -2..+2、B/W 平衡 Type1..5；第 2 页 3 项：限制 0..7、Crispening 0..7、高亮细节 0..4）。
 - 浮窗：第 8 行「LUT细节」；ENTER → 7 行详情；ENTER 提交关闭；详情 MENU 返回，主面板 MENU 回滚。
-- 选中 LUT 后通过 ABI v3 覆写 PP Detail 状态/消费者拷贝；关闭 LUT 恢复。**v2.4.1 默认**：Level -7 / Mode 手动 / VH 0 / Type3 / Limit 0 / Crispening 0 / 高亮细节 0；**每次实际切换 LUT 重置**（同 LUT 重选保留手动值）。
+- 选中 LUT 后通过 ABI v3 覆写 PP Detail 状态/消费者拷贝；关闭 LUT 恢复。**v2.4.4 默认**：Level -7 / Mode 自动 Auto / VH 0 / Type1 / Limit 0 / Crispening 0 / 高亮细节 0（`0x200` / `00f90000000000`）；**每次实际切换 LUT 重置**（同 LUT 重选保留手动值）。
 - Level 比旧版浮窗多出的第 8 行，与其它行同为 13px 中文点阵字。
 - 详细实现/地址/验收见 `FL4-R3A.md` §11 与根 `docs/VERIFICATION.md` v2.3。
 
